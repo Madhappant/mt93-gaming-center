@@ -2,7 +2,8 @@
 const $ = s => document.querySelector(s)
 const $$ = s => [...document.querySelectorAll(s)]
 const A = window.arena
-const shared=!!$('meta[name="arena-api"]')
+const bookingPage='https://mt93-gaming-center-salem.snugforum1.chatgpt.site/#slots'
+const gamesPage='https://mt93-gaming-center-salem.snugforum1.chatgpt.site/#games'
 const paths = {
   down:'M12 4v16m-7-7 7 7 7-7',
   play:'M7 4v16l13-8Z',
@@ -25,21 +26,16 @@ const paths = {
 }
 const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`
 $$('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon))
-const html = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const read = (key,fallback) => {
   try {return JSON.parse(localStorage.getItem('mt93-'+key)) ?? fallback} catch {return fallback}
 }
 function save(key,value) {
   try {localStorage.setItem('mt93-'+key,JSON.stringify(value));return true} catch {return false}
 }
-let tamil=read('ta',false), platform='all', lengthChoice=60
+let tamil=read('ta',false), platform='all'
 const t = (en,ta) => tamil ? ta : en
 const tr = list => t(...list)
-const clock = m => `${Math.floor(m/60)%12||12}:${String(m%60).padStart(2,'0')} ${m<720?'AM':'PM'}`
-const when = date => new Date(date+'T00:00:00+05:30').toLocaleDateString(t('en-IN','ta-IN'),{weekday:'short',day:'numeric',month:'short',timeZone:'Asia/Kolkata'})
-const period = n => n===30?t('30 min','30 நிமி'):t(n===60?'1 hour':'2 hours',`${n/60} மணி`)
 const platformName = id => ({all:t('All Games','அனைத்தும்'),pc:'PC',ps:'PS5',vr:'VR'})[id]
-const gameName = id => A.games.find(g=>g[0]===id)?.[1] || ''
 const dialog=$('#dialog')
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 let still=reduced.matches
@@ -64,11 +60,10 @@ function showGames(){
      </button>`).join('')
 }
 function showSlots(){
-  $$('#durations button').forEach(b=>b.setAttribute('aria-pressed',lengthChoice===Number(b.dataset.duration)))
   $('#slot-list').innerHTML=A.zones.map(z=>`
-    <button class="slot-row" data-book="${z.id}" data-length="${lengthChoice}">
+    <button class="slot-row" data-zone="${z.id}">
       <span><b>${tr(z.name)}</b><small>${tr(z.description)}</small></span>
-      <span class="go">${t('Book '+period(lengthChoice),period(lengthChoice)+' முன்பதிவு')} </span>
+      <span class="go">${icon(z.icon)}</span>
     </button>`).join('')
 }
 function render(){
@@ -82,7 +77,6 @@ function render(){
   $('#language').setAttribute('aria-label',t('தமிழுக்கு மாற்றவும்','Switch to English'))
   $('nav').setAttribute('aria-label',t('Main menu','முதன்மை மெனு'))
   $('#gallery').setAttribute('aria-label',t('Gaming rooms','கேமிங் அறைகள்'))
-  $('#durations').setAttribute('aria-label',t('Session length','கால அளவு'))
   $('#filters').setAttribute('aria-label',t('Platforms','சாதனங்கள்'))
   const phone=A.callLink(A.phone)
   const number=phone.slice(4).replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2')
@@ -111,18 +105,14 @@ function render(){
   $('#zone-grid').innerHTML=A.zones.map(z=>`
     <button class="zone" data-zone="${z.id}">
       <img src="assets/${z.id}.webp" loading="lazy" alt="">
-      
+
       <strong>${tr(z.name)}</strong>
     </button>`).join('')
   $('#filters').innerHTML=['all',...A.zones.map(z=>z.id)].map(id=>`<button data-filter="${id}">${platformName(id)}</button>`).join('')
-  $('#durations').innerHTML=A.durations.map(n=>`<button data-duration="${n}">${period(n)}</button>`).join('')
   showGames()
   showSlots()
   gallery()
   $('#address').textContent=tr(A.address)
-  $('#disclaimer').textContent=shared
-    ? t('Please confirm your game and time with MT93 before visiting.','வருவதற்கு முன் கேம் மற்றும் நேரத்தை MT93-க்கு அழைத்து உறுதி செய்யுங்கள்.')
-    : t('Preview only. Bookings stay in this browser. No email is sent.','முன்னோட்டம் மட்டும். பதிவுகள் இந்த உலாவியில் மட்டுமே சேமிக்கப்படும். மின்னஞ்சல் அனுப்பப்படாது.')
   syncMotion()
 }
 $('#language').onclick=()=>{tamil=!tamil;save('ta',tamil);render()}
@@ -145,7 +135,7 @@ function drawScroll(){
   const amount=Math.min(1,Math.max(0,y/(h*.94)))
   dock.classList.toggle('pinned',y>=$('header').offsetHeight-1)
   const current=$$('main section[id]').filter(s=>s.getBoundingClientRect().top<=innerHeight*.35).at(-1)?.id||'home'
-  for(const link of $$('nav a')){
+  for(const link of $$('nav a[href^="#"]')){
     const active=link.hash==='#'+current
     link.classList.toggle('active',active)
     if(active)link.setAttribute('aria-current','location')
@@ -174,7 +164,7 @@ stage.addEventListener('pointermove',e=>{
 stage.addEventListener('pointerleave',()=>pad.style.removeProperty('transform'))
 function showTour(){
   openDialog(t('Inside MT93','MT93 அரங்கம்'),
-    `<button class="btn main" data-book="">${t('Book a slot','நேரம் தேர்வு')} </button>`,
+    `<a class="btn main" href="${bookingPage}">${t('Check availability','நேரங்களைப் பார்க்க')}</a>`,
     `<video controls preload="metadata" playsinline class="film" poster="assets/pc-room.jpeg" src="assets/tour.mp4" aria-label="${t('15 second tour with instrumental music','இசையுடன் 15 விநாடி சுற்றுப்பயணம்')}"></video>`)
   dialog.querySelector('video').play().catch(()=>{})
 }
@@ -198,15 +188,17 @@ function zoneInfo(id){
   openDialog(tr(z.name),`
     <p class="sub">${tr(z.description)}</p>
     <div class="stack">
-      <button class="btn main" data-book="${id}">${t('Book a Slot','நேரம் தேர்வு')}</button>
+      <a class="btn main" href="${bookingPage}">${t('Check availability','நேரங்களைப் பார்க்க')}</a>
       <button class="btn ghost" data-browse="${id}">${icon('pad')} ${t('Browse Games','கேம்களைப் பார்')}</button>
     </div>`,`<img class="zone-banner" src="assets/${id}.webp" alt="">`)
 }
 function gameInfo(id){
   const [,title,ids,genre]=A.games.find(g=>g[0]===id)
-  openDialog(title,`<p class="sub">${tr(genre)} • ${t('Choose a platform to book','முன்பதிவு செய்ய சாதனத்தைத் தேர்வு செய்க')}</p>
-    <div class="stack">${[...ids].sort((a,b)=>Number(b===platform)-Number(a===platform)).map(z=>`
-    <button class="option" data-book="${z}" data-title="${id}">${icon(A.zone(z).icon)}<span>${tr(A.zone(z).name)}</span></button>`).join('')}</div>`,
+  openDialog(title,`<p class="sub">${tr(genre)} · ${ids.map(k=>tr(A.zone(k).name)).join(' / ')}</p>
+    <div class="stack">
+      <a class="btn main" href="${gamesPage}">${t('Choose a game and time','கேம் மற்றும் நேரத்தைத் தேர்வு செய்க')}</a>
+      <a class="btn ghost" href="${A.callLink(A.phone)}">${icon('phone')} ${t('Call MT93','MT93-ஐ அழைக்கவும்')}</a>
+    </div>`,
     `<img class="game-banner" data-art="${id}" src="assets/${id}.webp" alt="">`)
 }
 const rooms=[
@@ -230,3 +222,20 @@ function gallery(){
   })
 }
 render()
+
+document.addEventListener('click',e=>{
+  const button=e.target.closest('button')
+  if(!button)return
+  const d=button.dataset
+  if(d.filter){platform=d.filter;showGames()}
+  if(d.zone)zoneInfo(d.zone)
+  if(d.game)gameInfo(d.game)
+  if('close' in d)dialog.close()
+  if(d.browse){
+    dialog.close()
+    platform=d.browse
+    showGames()
+    location.hash='games'
+    $('#games').scrollIntoView()
+  }
+})

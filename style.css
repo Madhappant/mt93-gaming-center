@@ -27,7 +27,7 @@ img,video,svg{display:block}
 i[data-icon]{display:inline-flex;flex-shrink:0}
 svg{width:1.25em;height:1.25em;flex:none}
 h1,h2,h3,p{margin:0}
-h2,h3,.zone strong,.game strong,.slot-row b,.closer button{font-weight:400;letter-spacing:-.052em;line-height:1.03}
+h2,h3,.zone strong,.game strong,.slot-row b,.closer a{font-weight:400;letter-spacing:-.052em;line-height:1.03}
 h2{font-size:clamp(44px,5.35vw,120px);text-transform:uppercase}
 .skip{position:fixed;z-index:20;top:10px;left:10px;transform:translateY(-160%);background:white;color:black;padding:12px}
 .skip:focus{transform:none}
@@ -156,9 +156,9 @@ nav .active,nav :is(a,button):hover,nav :is(a,button):focus-visible{color:#000;b
 #rooms button[aria-pressed=true]{outline:2px solid #fff;outline-offset:2px}
 #rooms b{margin-left:auto;font-size:var(--small);font-weight:500;text-transform:uppercase}
 .closer{margin-top:11vw}
-.closer button{padding:0 var(--inset);display:flex;align-items:center;justify-content:space-between;font-size:12.7vw;text-transform:uppercase;width:100%}
-.closer button svg{width:1em;height:1em;transition:transform .4s}
-.closer button:hover svg{transform:translate(.06em,-.06em)}
+.closer a{padding:0 var(--inset);display:flex;align-items:center;justify-content:space-between;font-size:12.7vw;text-transform:uppercase;width:100%}
+.closer a svg{width:1em;height:1em;transition:transform .4s}
+.closer a:hover svg{transform:translate(.06em,-.06em)}
 footer{margin-top:8vw}
 footer .grid{border-top:1px solid var(--rule);padding:38px 0 62px;row-gap:32px;align-items:center}
 footer .grid>*{margin-left:var(--inset)}
@@ -220,10 +220,10 @@ dialog:has(.film) .modal,dialog:has(.room-large) .modal{display:flex;align-items
 dialog:has(.film,.room-large) h3{margin:0;font-size:25px}
 dialog:has(.film) .btn{width:auto}
 html[lang=ta] body{font-family:"Nirmala UI","Noto Sans Tamil",Arial,sans-serif}
-html[lang=ta] :is(h2,h3,.intro p,.zone strong,.slot-row b,.closer button){letter-spacing:-.035em;line-height:1.35}
+html[lang=ta] :is(h2,h3,.intro p,.zone strong,.slot-row b,.closer a){letter-spacing:-.035em;line-height:1.35}
 html[lang=ta] .intro p{font-size:clamp(22px,2.2vw,45px)}
 html[lang=ta] h2{font-size:clamp(25px,3.2vw,62px)}
-html[lang=ta] .closer button{font-size:10vw}
+html[lang=ta] .closer a{font-size:10vw}
 html[lang=ta] .zone strong{font-size:clamp(22px,2.5vw,52px)}
 html[lang=ta] :is(.btn,.filters button,.tags,.text-link,.local,.brand,.go,.tour-link){line-height:1.45;letter-spacing:0}
 html[lang=ta] .slot-row b{font-size:clamp(19px,1.6vw,34px)}
@@ -304,7 +304,7 @@ html[lang=ta] .slot-row small{line-height:1.55}
   #rooms b{font-size:11px}
   #rooms button{width:16%}
   .closer{margin:80px auto 60px}
-  .closer button{font-size:12vw}
+  .closer a{font-size:12vw}
   .brand,footer .grid .text-link,footer .grid .text-link:nth-child(3){grid-column:span 3}
   .brand{font-size:11px}
   footer .grid{row-gap:18px;padding-block:28px}
@@ -350,3 +350,6 @@ noscript{display:block;padding:24px;overflow-wrap:anywhere}
 form .row{align-items:flex-end}
 form select{appearance:none;padding-right:25px;background-image:linear-gradient(45deg,transparent 50%,#ccc 50%),linear-gradient(135deg,#ccc 50%,transparent 50%);background-position:calc(100% - 15px) 52%,calc(100% - 10px) 52%;background-size:5px 5px;background-repeat:no-repeat}
 @media(max-width:410px){.contact-fields{display:block}form select{font-size:15px;padding-right:18px;background-position:calc(100% - 10px) 52%,calc(100% - 5px) 52%}}
+
+.view-times{width:fit-content}
+.slot-row .go svg{width:26px;height:26px}

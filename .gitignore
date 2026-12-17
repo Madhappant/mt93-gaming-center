@@ -1,6 +1,0 @@
-dist/
-.env*
-*.sqlite*
-node_modules/
-.wrangler/
-.dev.vars*
