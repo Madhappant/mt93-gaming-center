@@ -116,7 +116,7 @@ nav .active,nav :is(a,button):hover,nav :is(a,button):focus-visible{color:#000;b
 .filters{gap:6px;flex-wrap:wrap}
 .filters button{min-height:44px;padding:0 14px}
 #games .bar{flex-wrap:wrap;gap:22px;margin-bottom:24px}
-#filters button{font-size:.875rem}
+#filters button{font-size:.875rem;text-align:center}
 .catalogue-note{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;font-size:1rem;color:var(--ash);margin:0 var(--inset) 24px;padding-top:18px;border-top:1px solid var(--rule)}
 #game-count{color:white;font-variant-numeric:tabular-nums}
 .game-grid{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:clamp(36px,4.5vw,85px)}
@@ -288,7 +288,7 @@ html[lang=ta] .slot-row small{line-height:1.55}
   .game-grid{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:30px}
   .game{padding:0 6px;gap:8px}
   .game strong{font-size:clamp(1.125rem,4.6vw,1.75rem)}
-  .game .genre{font-size:.875rem}
+  .game .genre{font-size:.875rem;overflow-wrap:anywhere}
   .game .tags small{font-size:.75rem;padding:3px 5px}
   #filters{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
   #filters button{padding-inline:2px;line-height:1.3}
