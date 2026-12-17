@@ -1,0 +1,18 @@
+import {DatabaseSync} from 'node:sqlite'
+import {readFileSync} from 'node:fs'
+
+// The local adapter executes the published SQL on SQLite. It never uses live data.
+export function localDB(file=':memory:'){
+  const db=new DatabaseSync(file)
+  if(!db.prepare("SELECT name FROM sqlite_schema WHERE name='bookings'").get())
+    db.exec(readFileSync('drizzle/0000_bookings.sql','utf8'))
+  function statement(sql,args=[]){
+    return {
+      bind:(...values)=>statement(sql,values),
+      first:async()=>db.prepare(sql).get(...args)??null,
+      all:async()=>({results:db.prepare(sql).all(...args)}),
+      run:async()=>db.prepare(sql).run(...args)
+    }
+  }
+  return {prepare:statement,close:()=>db.close(),db}
+}
