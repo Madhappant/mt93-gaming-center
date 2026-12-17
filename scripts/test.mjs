@@ -99,8 +99,9 @@ test('Throttling for repeated attempts',async t=>{
 test('Durable queue, automatic retry, owner-only delivery, no mail secrets or tokens in notices',async t=>{
   const tmp=mkdtempSync(join(tmpdir(),'mt93-preview-'))
   const file=join(tmp,'test.sqlite')
-  t.after(()=>rmSync(tmp,{recursive:true,force:true}))
   const {env,post,rows,hit}=setup(t,{},file)
+  // Close SQLite via setup's cleanup hook before removing the directory on Windows.
+  t.after(()=>rmSync(tmp,{recursive:true,force:true,maxRetries:3}))
   const sent=[]
   const orig=globalThis.fetch
   t.after(()=>{globalThis.fetch=orig})
