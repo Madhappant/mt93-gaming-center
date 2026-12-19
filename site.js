@@ -37,9 +37,33 @@ const tr = list => t(...list)
 const platformName = id => ({all:t('All Games','அனைத்தும்'),pc:'PC',ps:'PS5',driving:tr(A.zone('driving').name)})[id]
 const dialog=$('#dialog')
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
-let still=reduced.matches
-const shouldMove=()=>!still && !dialog.open
-const stage=$('.stage'), orbit=$('.orbit'), pad=$('.prism'), dock=$('.dock')
+const root=document.documentElement
+let still=reduced.matches||read('paused',false)===true
+const dock=$('.dock'), stage=$('.stage')
+const orbit=window.createOrbit?.(stage)
+const hues=['violet','ice','pink']
+let hue=read('lights','violet')
+if(!hues.includes(hue))hue='violet'
+
+const reveal=window.IntersectionObserver&&window.Element?.prototype.animate
+  ? new IntersectionObserver(entries=>{
+    entries.forEach(entry=>{
+      if(!entry.isIntersecting)return
+      reveal.unobserve(entry.target)
+      if(still || entry.boundingClientRect.bottom<0)return
+      const el=entry.target
+      const delay=Number(el.dataset.order||0)*55
+      el.animate([{opacity:.1,transform:'translateY(34px)'},{opacity:1,transform:'none'}],
+        {duration:630,delay,easing:'cubic-bezier(.2,.76,.23,1)',fill:'backwards'})
+    })
+  },{rootMargin:'0px 0px -12px'}) : null
+function watch(selector,columns=1){
+  if(!reveal || still)return
+  $$(selector).forEach((el,i)=>{
+    el.dataset.order=i%columns
+    reveal.observe(el)
+  })
+}
 const formatTime=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Kolkata',hour:'numeric',minute:'2-digit'})
 function showTime(){
   const now=new Date()
@@ -61,19 +85,23 @@ function showGames(){
   $$('#filters button').forEach(b=>b.setAttribute('aria-pressed',platform===b.dataset.filter))
   const visible=A.games.filter(g=>platform==='all'||g[2].includes(platform))
   $('#game-count').textContent=t(`${visible.length} games`,`${visible.length} கேம்கள்`)
+  if(reveal)$$('.game').forEach(el=>reveal.unobserve(el))
   $('#game-grid').innerHTML=visible.map(([id,title,ids,genre])=>
     `<button class="game" data-game="${id}">
       ${cover(id)}
       <strong lang="en">${title}</strong>
       <span class="tags">${ids.map(k=>`<small>${k==='driving'?t('Driving','டிரைவிங்'):platformName(k)}</small>`).join('')}</span>
       <span class="genre">${tr(genre)}</span>
+      <span class="game-open" aria-hidden="true">${icon('diagonal')}</span>
     </button>`).join('')
+  watch('.game',innerWidth<=600?2:innerWidth<=920?3:4)
 }
 const destination=z=>z.phoneOnly ? A.callLink(A.phone) : bookingPage
 const callNumber=()=>$('#phone-number').textContent
 function showSlots(){
   $('#slot-list').innerHTML=A.zones.map(z=>`
     <a class="slot-row" href="${destination(z)}" data-session="${z.id}">
+      <span class="badge">${icon(z.icon)}</span>
       <span><b>${tr(z.name)}</b><small>${z.phoneOnly?callNumber():tr(z.description)}</small></span>
       <span class="go">${icon(z.phoneOnly?'phone':'calendar')}${z.phoneOnly?t('Call to book','அழைக்கவும்'):t('View times','நேரங்கள்')}</span>
     </a>`).join('')
@@ -121,11 +149,14 @@ function render(){
     mail.removeAttribute('href')
     mail.removeAttribute('aria-label')
   }
-  $('#zone-grid').innerHTML=A.zones.map(z=>`
+  if(reveal)$$('.zone,.slot-row').forEach(el=>reveal.unobserve(el))
+  $('#zone-grid').innerHTML=A.zones.map((z,i)=>`
     <button class="zone" data-zone="${z.id}">
       <img src="assets/${z.id}.webp" loading="lazy" alt="">
-      ${icon(z.icon)}
-      <strong>${tr(z.name)}</strong>
+      <span class="zone-number">0${i+1}</span>
+      <span class="zone-icon">${icon(z.icon)}</span>
+      <span class="zone-info"><strong>${tr(z.name)}</strong>
+      <span class="circle">${icon('diagonal')}</span></span>
     </button>`).join('')
   $('#filters').innerHTML=['all',...A.zones.map(z=>z.id)].map(id=>`<button data-filter="${id}">${platformName(id)}</button>`).join('')
   showGames()
@@ -133,6 +164,12 @@ function render(){
   gallery()
   $('#address').textContent=tr(A.address)
   syncMotion()
+  watch('.zone',3)
+  watch('.slot-row',3)
+  $('#hamburger').setAttribute('aria-label',t('Menu','மெனு'))
+  $('.lights').setAttribute('aria-label',t('Lighting','ஒளி நிறம்'))
+  setLighting()
+  drawScroll()
 }
 $('#language').onclick=()=>{tamil=!tamil;save('ta',tamil);render()}
 function syncMotion(){
@@ -141,46 +178,77 @@ function syncMotion(){
   button.innerHTML=icon(still?'play':'pause')
   button.setAttribute('aria-label',label)
   button.title=label
-  document.documentElement.classList.toggle('still',still)
-  pad.style.removeProperty('transform')
-  drawScroll()
+  root.classList.toggle('live',!still)
+  if(still){
+    root.classList.remove('entering')
+    reveal?.disconnect()
+    document.getAnimations?.().forEach(animation=>{
+      if(animation.effect?.getTiming().iterations!==Infinity)animation.finish()
+    })
+    stage.style.removeProperty('--scroll')
+  }
+  orbit?.update(!still,hue)
 }
-$('#motion').onclick=()=>{still=!still;syncMotion()}
-reduced.addEventListener('change',()=>{still=reduced.matches;syncMotion()})
+function setLighting(){
+  root.dataset.hue=hue
+  const names=[t('Violet','ஊதா'),t('Ice blue','நீலம்'),t('Pink','இளஞ்சிவப்பு')]
+  $$('.lights button').forEach((el,i)=>{
+    el.title=names[i]
+    el.setAttribute('aria-label',names[i])
+    el.setAttribute('aria-pressed',hue===el.dataset.hue)
+  })
+  orbit?.update(!still,hue)
+}
+$$('.lights button').forEach(el=>el.onclick=()=>{
+  hue=el.dataset.hue
+  save('lights',hue)
+  setLighting()
+})
+$('#motion').onclick=()=>{still=!still;save('paused',still);syncMotion()}
+reduced.addEventListener('change',()=>{still=reduced.matches||read('paused',false);syncMotion()})
+
+const hamburger=$('#hamburger')
+function menu(open){
+  dock.classList.toggle('expanded',open)
+  hamburger.setAttribute('aria-expanded',open)
+  hamburger.innerHTML=icon(open?'close':'menu')
+  if(open)$('nav a.active').focus({preventScroll:true})
+}
+hamburger.onclick=()=>menu(!dock.classList.contains('expanded'))
+document.addEventListener('click',event=>{
+  if(dock.classList.contains('expanded')&&!event.composedPath().includes(hamburger))menu(false)
+})
+document.addEventListener('focusin',event=>{
+  if(!dock.contains(event.target)&&dock.classList.contains('expanded'))menu(false)
+})
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&dock.classList.contains('expanded')){
+    menu(false)
+    hamburger.focus()
+  }
+})
 let frame=0
 function drawScroll(){
   frame=0
-  const y=scrollY, h=stage.offsetHeight
-  const amount=Math.min(1,Math.max(0,y/(h*.94)))
-  dock.classList.toggle('pinned',y>=$('header').offsetHeight-1)
-  const current=$$('main section[id]').filter(s=>s.getBoundingClientRect().top<=innerHeight*.35).at(-1)?.id||'home'
-  for(const link of $$('nav a[href^="#"]:not([data-choose])')){
+  const y=window.scrollY
+  const end=Math.max(1,root.scrollHeight-innerHeight)
+  const current=(y>=end-2?'visit':$$('main section[id]').filter(s=>s.getBoundingClientRect().top<=innerHeight*.36).at(-1)?.id)||'home'
+  dock.classList.toggle('pinned',y>10)
+  $('#progress').style.transform='scaleX('+Math.max(0,Math.min(1,y/end))+')'
+  for(const link of $$('nav a')){
     const active=link.hash==='#'+current
     link.classList.toggle('active',active)
     if(active)link.setAttribute('aria-current','location')
     else link.removeAttribute('aria-current')
   }
-  orbit.style.transform=still?'none':`translateY(${amount*h*.46}px) scale(${1-.4*amount}) rotate(${amount*15}deg)`
-  orbit.style.opacity=still?'1':String(Math.max(0,1-amount*1.28))
-  stage.classList.toggle('out',amount>=.85)
-  for(const item of $$('.zone')){
-    const bounds=item.getBoundingClientRect()
-    const progress=Math.max(0,Math.min(1,(innerHeight-bounds.top)/Math.min(350,innerHeight*.55)))
-    item.style.opacity=still?'1':String(.32+.68*progress)
-    item.style.transform=still?'none':`translateY(${(1-progress)*25}px)`
-  }
+  if(!still&&y<innerHeight*1.5)stage.style.setProperty('--scroll',Math.max(0,y*.12)+'px')
 }
 function queueScroll(){if(!frame)frame=requestAnimationFrame(drawScroll)}
 window.addEventListener('scroll',queueScroll,{passive:true})
-window.addEventListener('resize',queueScroll)
-stage.addEventListener('pointermove',e=>{
-  if(e.pointerType==='touch'||!shouldMove())return
-  const bounds=stage.getBoundingClientRect()
-  const px=(e.clientX/bounds.width-.5)*2
-  const py=((e.clientY-bounds.y)/bounds.height-.5)*2
-  pad.style.transform=`perspective(1500px) rotateY(${px*9}deg) rotateX(${-py*8}deg) rotate(${-10+px*3}deg) translate(${px*1.3}%,${py*1.4}%)`
+window.addEventListener('resize',()=>{
+  if(innerWidth>980&&dock.classList.contains('expanded'))menu(false)
+  queueScroll()
 })
-stage.addEventListener('pointerleave',()=>pad.style.removeProperty('transform'))
 function showTour(){
   openDialog(t('Inside MT93','MT93 அரங்கம்'),
     `<button class="btn main" data-choose>${t('Choose a zone','பகுதியைத் தேர்வு செய்க')}</button>`,
@@ -192,12 +260,13 @@ function stopFilm(){
   const film=dialog.querySelector('video')
   if(film)film.pause()
 }
-dialog.addEventListener('close',stopFilm)
+dialog.addEventListener('close',()=>{stopFilm();orbit?.refresh()})
 function openDialog(title,contents,banner=''){
   stopFilm()
   dialog.innerHTML=`<button class="circle close" data-close aria-label="${t('Close','மூடு')}">${icon('close')}</button>${banner}
     <div class="modal"><h3 id="dialog-title">${title}</h3>${contents}</div>`
   if(!dialog.open)dialog.showModal()
+  orbit?.refresh()
   dialog.scrollTop=0
   $('.close').focus({preventScroll:true})
 }
@@ -245,7 +314,9 @@ function gallery(){
     $('[data-room][aria-pressed="true"]').focus({preventScroll:true})
   })
 }
+if(!still)root.classList.add('entering')
 render()
+watch('.bar,.slot-heading,.visit-copy,#gallery,.closer a')
 
 document.addEventListener('click',e=>{
   if(e.target.closest('[data-choose]')){
