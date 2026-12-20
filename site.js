@@ -2,8 +2,27 @@
 const $ = s => document.querySelector(s)
 const $$ = s => [...document.querySelectorAll(s)]
 const A = window.arena
-const bookingPage='https://mt93-gaming-center-salem.snugforum1.chatgpt.site/#slots'
+const shared=!!$('meta[name="arena-api"]')
+const bookingPage=shared?location.origin:'https://mt93-gaming-center-salem.snugforum1.chatgpt.site'
+const params=new URLSearchParams(shared?location.search:'')
+const savedList=readSaved()
+function readSaved(){
+  try{
+    const ids=JSON.parse(localStorage.getItem('mt93-favourites'))
+    return new Set(Array.isArray(ids)?ids.filter(id=>A.games.some(g=>g[0]===id)):[])
+  }catch{return new Set()}
+}
+let favourites=false,scene='ps'
+const bookingURL=(zone,game='')=>{
+  const args=new URLSearchParams({lang:tamil?'ta':'en',lights:hue,paused:still?'1':'0'})
+  if(zone)args.set('zone',zone)
+  if(game)args.set('game',game)
+  return bookingPage+'/?'+args.toString()+(zone?'#slots':'#disclaimer')
+}
 const paths = {
+  heart:'M20.5 5.3a5.6 5.6 0 0 0-8 .1L12 6l-.6-.6a5.6 5.6 0 0 0-8 8L12 21l8.6-7.6a5.7 5.7 0 0 0-.1-8.1Z',
+  search:'M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-2.3 5.7L22 22',
+  plus:'M4 12h16M12 4v16',
   down:'M12 4v16m-7-7 7 7 7-7',
   play:'M7 4v16l13-8Z',
   pause:'M8 4v16M16 4v16',
@@ -31,18 +50,18 @@ const read = (key,fallback) => {
 function save(key,value) {
   try {localStorage.setItem('mt93-'+key,JSON.stringify(value));return true} catch {return false}
 }
-let tamil=read('ta',false), platform='all'
+let tamil=params.has('lang')?params.get('lang')==='ta':read('ta',false), platform='all'
 const t = (en,ta) => tamil ? ta : en
 const tr = list => t(...list)
 const platformName = id => ({all:t('All Games','அனைத்தும்'),pc:'PC',ps:'PS5',driving:tr(A.zone('driving').name)})[id]
 const dialog=$('#dialog')
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 const root=document.documentElement
-let still=reduced.matches||read('paused',false)===true
+let still=reduced.matches||params.get('paused')==='1'||read('paused',false)===true
 const dock=$('.dock'), stage=$('.stage')
 const orbit=window.createOrbit?.(stage)
 const hues=['violet','ice','pink']
-let hue=read('lights','violet')
+let hue=params.get('lights')||read('lights','violet')
 if(!hues.includes(hue))hue='violet'
 
 const reveal=window.IntersectionObserver&&window.Element?.prototype.animate
@@ -81,22 +100,58 @@ function cover(id){
     <img class="poster" loading="lazy" decoding="async" src="${src}" alt="">
   </span>`
 }
+function matchTitle(g,value){
+  const terms=[g[1],...g[3],g[0],g[1].split(' ').map(w=>w[0]).join('')].join(' ').toLocaleLowerCase()
+  return value.trim().toLocaleLowerCase().split(/\s+/).every(term=>terms.includes(term))
+}
+function clearSearch(){
+  favourites=false
+  $('#search').value=''
+}
 function showGames(){
   $$('#filters button').forEach(b=>b.setAttribute('aria-pressed',platform===b.dataset.filter))
-  const visible=A.games.filter(g=>platform==='all'||g[2].includes(platform))
-  $('#game-count').textContent=t(`${visible.length} games`,`${visible.length} கேம்கள்`)
-  if(reveal)$$('.game').forEach(el=>reveal.unobserve(el))
+  const visible=A.games.filter(g=>(platform==='all'||g[2].includes(platform))&&
+    (!favourites||savedList.has(g[0]))&&matchTitle(g,$('#search').value))
+  const prompt=t('Find a game or genre','கேம் அல்லது வகையைத் தேடு')
+  $('#search').placeholder=prompt
+  $('#search').setAttribute('aria-label',prompt)
+  $('#saved b').textContent=savedList.size
+  $('#saved').setAttribute('aria-pressed',favourites)
+  $('#no-results').hidden=visible.length!==0
+  $('#game-count').textContent=t(visible.length+' '+(visible.length===1?'game':'games'),visible.length+' கேம்கள்')
+  if(reveal)$$('.poster-item').forEach(el=>reveal.unobserve(el))
   $('#game-grid').innerHTML=visible.map(([id,title,ids,genre])=>
-    `<button class="game" data-game="${id}">
-      ${cover(id)}
-      <strong lang="en">${title}</strong>
-      <span class="tags">${ids.map(k=>`<small>${k==='driving'?t('Driving','டிரைவிங்'):platformName(k)}</small>`).join('')}</span>
-      <span class="genre">${tr(genre)}</span>
-      <span class="game-open" aria-hidden="true">${icon('diagonal')}</span>
-    </button>`).join('')
-  watch('.game',innerWidth<=600?2:innerWidth<=920?3:4)
+    `<article class="poster-item">
+      <button class="game" data-game="${id}">
+        ${cover(id)}
+        <strong lang="en">${title}</strong>
+        <span class="tags">${ids.map(k=>`<small>${k==='driving'?t('Driving','டிரைவிங்'):platformName(k)}</small>`).join('')}</span>
+        <span class="genre">${tr(genre)}</span>
+      </button>
+      <button class="fav" data-fav="${id}" aria-pressed="${savedList.has(id)}" aria-label="${t('Favourite','பிடித்த கேம்')} ${title}">${icon('heart')}</button>
+    </article>`).join('')
+  watch('.poster-item',innerWidth<=600?2:innerWidth<=920?3:4)
 }
-const destination=z=>z.phoneOnly ? A.callLink(A.phone) : bookingPage
+$('#search').oninput=showGames
+$('#saved').onclick=()=>{favourites=!favourites;showGames()}
+$('#reset-games').onclick=()=>{clearSearch();platform='all';showGames();$('#search').focus()}
+function toggleFavourite(button){
+  const id=button.dataset.fav
+  if(savedList.has(id))savedList.delete(id)
+  else savedList.add(id)
+  save('favourites',[...savedList])
+  if(favourites){
+    const index=$$('.fav').indexOf(button)
+    showGames()
+    const cards=$$('.fav')
+    ;(cards[Math.min(index,cards.length-1)]||$('#saved')).focus({preventScroll:true})
+  }else{
+    $('#saved b').textContent=savedList.size
+    button.setAttribute('aria-pressed',savedList.has(id))
+    if(!still)button.animate?.([{transform:'scale(.82)'},{transform:'scale(1.24)'},{transform:'scale(1)'}],{duration:300})
+  }
+}
+const destination=z=>z.phoneOnly?A.callLink(A.phone):bookingURL(z.id)
 const callNumber=()=>$('#phone-number').textContent
 function showSlots(){
   $('#slot-list').innerHTML=A.zones.map(z=>`
@@ -153,14 +208,15 @@ function render(){
   $('#zone-grid').innerHTML=A.zones.map((z,i)=>`
     <button class="zone" data-zone="${z.id}">
       <img src="assets/${z.id}.webp" loading="lazy" alt="">
-      <span class="zone-number">0${i+1}</span>
+      <span class="zone-light" aria-hidden="true"></span>
       <span class="zone-icon">${icon(z.icon)}</span>
       <span class="zone-info"><strong>${tr(z.name)}</strong>
-      <span class="circle">${icon('diagonal')}</span></span>
+      <span class="circle">${icon('plus')}</span></span>
     </button>`).join('')
   $('#filters').innerHTML=['all',...A.zones.map(z=>z.id)].map(id=>`<button data-filter="${id}">${platformName(id)}</button>`).join('')
   showGames()
   showSlots()
+  setScene(scene,false)
   gallery()
   $('#address').textContent=tr(A.address)
   syncMotion()
@@ -171,7 +227,7 @@ function render(){
   setLighting()
   drawScroll()
 }
-$('#language').onclick=()=>{tamil=!tamil;save('ta',tamil);render()}
+$('#language').onclick=()=>{tamil=!tamil;save('ta',tamil);render();if($('#slots').getBoundingClientRect().top<innerHeight)loadStarts()}
 function syncMotion(){
   const label=still?t('Play motion','இயக்கத்தைத் தொடங்கு'):t('Pause motion','இயக்கத்தை நிறுத்து')
   const button=$('#motion')
@@ -187,6 +243,7 @@ function syncMotion(){
     })
     stage.style.removeProperty('--scroll')
   }
+  refreshLinks()
   orbit?.update(!still,hue)
 }
 function setLighting(){
@@ -197,6 +254,7 @@ function setLighting(){
     el.setAttribute('aria-label',names[i])
     el.setAttribute('aria-pressed',hue===el.dataset.hue)
   })
+  refreshLinks()
   orbit?.update(!still,hue)
 }
 $$('.lights button').forEach(el=>el.onclick=()=>{
@@ -286,7 +344,7 @@ function gameInfo(id){
   const driving=zones.some(k=>A.zone(k).phoneOnly)
   const online=zones.filter(k=>!A.zone(k).phoneOnly).map(platformName).join(' / ')
   const call=`<a class="btn ${driving?'main':'ghost'}" href="${A.callLink(A.phone)}">${icon('phone')}<span>${callNumber()}</span></a>`
-  const book=online?`<a class="btn ${driving?'ghost':'main'}" href="${bookingPage}">${online} · ${t('View times','நேரங்கள்')}</a>`:''
+  const book=online?`<a class="btn ${driving?'ghost':'main'}" href="${bookingURL(zones.find(k=>!A.zone(k).phoneOnly),id)}">${online} · ${t('View times','நேரங்கள்')}</a>`:''
   openDialog(title,`
     <p class="genre">${tr(genre)}</p>
     <p class="sub">${driving
@@ -314,6 +372,74 @@ function gallery(){
     $('[data-room][aria-pressed="true"]').focus({preventScroll:true})
   })
 }
+$('#zone-grid').addEventListener('pointermove',event=>{
+  const card=event.target.closest('.zone')
+  if(!card||still||event.pointerType==='touch')return
+  const b=card.getBoundingClientRect()
+  card.style.setProperty('--spot-x',event.clientX-b.left+'px')
+  card.style.setProperty('--spot-y',event.clientY-b.top+'px')
+})
+const themes={
+  ps:[['Level up','உங்கள் ஆட்டம்'],['your game.','அடுத்த கட்டத்தில்!'],
+    ['PC gaming, PlayStation 5 and driving simulation at MT93 Gaming Center.','சேலம் MT93 கேமிங் சென்டரில் PC, பிளேஸ்டேஷன் 5 மற்றும் டிரைவிங் சிமுலேஷன்.']],
+  pc:[['Lock in.','தயாராகுங்கள்.'],['Play on.','ஆடுங்கள்!'],
+    ['Take on Valorant or explore Night City in Cyberpunk 2077 on a gaming PC.','PC-யில் வாலரன்ட் அல்லது சைபர்பங்க் 2077 விளையாடுங்கள்.']],
+  driving:[['Take the','ஸ்டீரிங்கைப்'],['wheel.','பிடியுங்கள்!'],
+    ['Take on Gran Turismo 7 or DiRT Rally 2.0. Call to reserve the simulator.','கிரான் டூரிஸ்மோ 7 அல்லது டர்ட் ராலி 2.0 விளையாட சிமுலேட்டரை அழைத்து முன்பதிவு செய்யுங்கள்.']]
+}
+function setScene(id,animate=true){
+  scene=id
+  stage.dataset.scene=id
+  const copy=themes[id]
+  const words=$$('h1 span')
+  words.forEach((word,i)=>word.textContent=tr(copy[i]))
+  $('.intro p').textContent=tr(copy[2])
+  const cta=$('.lead-actions .main')
+  cta.toggleAttribute('data-choose',id==='ps')
+  cta.href=id==='ps'?'#slots':destination(A.zone(id))
+  cta.querySelector('span').textContent=id==='driving'?t('Call to book','அழைக்கவும்'):id==='pc'?t('Book a PC','PC முன்பதிவு'):t('Book a slot','நேரம் தேர்வு')
+  cta.querySelector('i').innerHTML=icon(id==='driving'?'phone':'calendar')
+  $('.switcher').setAttribute('aria-label',t('Explore gaming zones','கேமிங் பகுதிகள்'))
+  $$('[data-scene-choice]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.sceneChoice===scene))
+  if(animate&&!still){
+    words.forEach((el,i)=>el.animate?.([{opacity:.15,transform:'translateX(-30px)',clipPath:'inset(0 90% 0 0)'},{opacity:1,transform:'none',clipPath:'inset(-10%)'}],{duration:560,delay:i*45,fill:'backwards',easing:'cubic-bezier(.2,.7,.1,1)'}))
+    $('.intro p').animate?.([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:410})
+  }
+  orbit?.refresh()
+}
+$$('[data-scene-choice]').forEach(b=>b.onclick=()=>{if(scene!==b.dataset.sceneChoice)setScene(b.dataset.sceneChoice)})
+function refreshLinks(){
+  $$('a[data-my]').forEach(a=>a.href=bookingURL(''))
+  $$('a[data-session]').forEach(a=>a.href=destination(A.zone(a.dataset.session)))
+  if(scene==='pc')$('.lead-actions .main').href=bookingURL('pc')
+}
+async function loadStarts(){
+  if(!window.fetch||document.hidden)return
+  try{
+    if(!shared&&!document.querySelector('meta[name="mt93-live"]'))return
+    const r=await fetch(bookingPage+'/api/openings',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(6500)})
+    if(!r.ok)throw Error()
+    const {next,now}=await r.json()
+    const today=new Date(now+19800000).toISOString().slice(0,10)
+    for(const id of ['pc','ps']){
+      const entry=next[id], small=$('[data-session="'+id+'"] small')
+      if(!entry){small.textContent=tr(A.zone(id).description);continue}
+      const time=formatTime.format(new Date(entry.date+'T00:00:00+05:30').getTime()+entry.minute*60000)
+      small.textContent=t('Next 60 min','அடுத்த ஒரு மணி நேரம்')+' · '+(today===entry.date?t('Today','இன்று'):t('Tomorrow','நாளை'))+' '+time+' IST'
+    }
+  }catch{
+    for(const id of ['pc','ps'])$('[data-session="'+id+'"] small').textContent=tr(A.zone(id).description)
+  }
+}
+if(window.IntersectionObserver){
+  const observer=new IntersectionObserver(([entry])=>{
+    if(entry.isIntersecting)loadStarts()
+  })
+  observer.observe($('#slots'))
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('#slots').getBoundingClientRect().top<innerHeight)loadStarts()})
+setInterval(()=>{const box=$('#slots').getBoundingClientRect();if(box.top<innerHeight&&box.bottom>0)loadStarts()},90000)
+
 if(!still)root.classList.add('entering')
 render()
 watch('.bar,.slot-heading,.visit-copy,#gallery,.closer a')
@@ -326,12 +452,14 @@ document.addEventListener('click',e=>{
   const button=e.target.closest('button')
   if(!button)return
   const d=button.dataset
+  if(d.fav)toggleFavourite(button)
   if(d.filter){platform=d.filter;showGames()}
   if(d.zone)zoneInfo(d.zone)
   if(d.game)gameInfo(d.game)
   if('close' in d)dialog.close()
   if(d.browse){
     dialog.close()
+    clearSearch()
     platform=d.browse
     showGames()
     $('#filters [aria-pressed="true"]').focus({preventScroll:true})

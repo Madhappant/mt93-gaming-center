@@ -98,6 +98,76 @@ window.createOrbit = function (stage) {
     ctx.restore()
   }
 
+  // A stack of offset sine curves gives the controller a moving light ribbon.
+  function ribbon(){
+    ctx.save()
+    ctx.rotate(-.28)
+    const ink=ctx.createLinearGradient(-630,0,630,0)
+    ink.addColorStop(0,colors[2]+'00')
+    ink.addColorStop(.18,colors[2])
+    ink.addColorStop(.5,colors[0])
+    ink.addColorStop(.85,colors[1])
+    ink.addColorStop(1,colors[0]+'00')
+    ctx.strokeStyle=ink
+    for(let strand=0;strand<20;strand++){
+      ctx.beginPath()
+      const p=strand/20
+      for(let x=-660;x<=660;x+=12){
+        const y=58*Math.sin(.009*x+time*1.06+2*p)+
+          40*Math.sin(.015*x-time*1.4+p*2)+(p-.5)*62+dy*32
+        ctx.lineTo(x,y)
+      }
+      ctx.globalAlpha=.065+.16*p
+      ctx.lineWidth=strand===19?2:1
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
+
+  function road(){
+    ctx.save()
+    const bend=Math.sin(time*.53)*45+dx*32
+    const line=(x1,y1,x2,y2,w,ink)=>{
+      ctx.strokeStyle=ink;ctx.lineWidth=w
+      ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()
+    }
+    for(let i=-9;i<=9;i++)line(bend,70,i*162,420,1.4,colors[2]+'75')
+    for(let k=0;k<27;k++){
+      const depth=((k/27+time*.5)%1)**3, y=70+350*depth
+      line(-670,y,670,y,1+depth*2,colors[0]+'66')
+      for(const side of [-1,1]){
+        const x=bend*(1-depth)+side*575*depth
+        line(x,y,x+side*80*depth,y+49*depth,1+5*depth,colors[1])
+      }
+    }
+    for(let i=0;i<53;i++){
+      const x=(i*157+time*(130+75*(i%4)))%1480-740,y=-325+((i*83)%510)
+      line(x-95-i%3*43,y+40,x,y,.65+i%3*.55,colors[i%3]+(i%6?'55':'ac'))
+    }
+    ctx.restore()
+  }
+  function spectrum(){
+    ctx.save()
+    for(let n=-33;n<=33;n++){
+      const x=n*18
+      const h=75+140*(.6+.4*Math.cos(x*.016+time*2.3))+80*Math.sin(x*.02+time*3.2)
+      const grad=ctx.createLinearGradient(0,-h,0,h)
+      grad.addColorStop(0,colors[1]+'a0')
+      grad.addColorStop(.5,colors[0]+'19')
+      grad.addColorStop(1,colors[2]+'a0')
+      ctx.fillStyle=grad
+      ctx.fillRect(x-4,-h,8,h*2)
+      ctx.fillRect(x-4,-h-10,8,4)
+    }
+    for(let i=0;i<7;i++){
+      const d=1+((i+time*.7)%7)*.11
+      ctx.strokeStyle=colors[1]+'44'
+      ctx.lineWidth=1.1
+      ctx.strokeRect(-335*d,-178*d,670*d,356*d)
+    }
+    ctx.restore()
+  }
+
   function draw(){
     if(!scale)return
     ctx.setTransform(scale,0,0,scale,canvas.width/2,canvas.height/2)
@@ -118,6 +188,17 @@ window.createOrbit = function (stage) {
     ctx.globalAlpha=1
     ctx.save()
     ctx.translate(dx*12,dy*10)
+    if(stage.dataset.scene==='driving'){
+      road()
+      ctx.restore()
+      return
+    }
+    if(stage.dataset.scene==='pc'){
+      spectrum()
+      ctx.restore()
+      return
+    }
+    ribbon()
     const tilt=-.43+.035*Math.cos(time*.46)
     ring(587,227,tilt,time*.62+2.8,colors[0],1.75)
     ring(602,236,tilt-.016,time*.41+.45,colors[1],.8)
@@ -155,7 +236,7 @@ window.createOrbit = function (stage) {
     else draw()
   }
   function resize(){
-    const dpr=Math.min(1.6,devicePixelRatio||1)
+    const dpr=Math.min(1.65,1050/Math.max(1,stage.clientWidth),devicePixelRatio||1)
     canvas.width=Math.round(canvas.clientWidth*dpr)
     canvas.height=Math.round(canvas.clientHeight*dpr)
     scale=stage.clientWidth*dpr/1000
