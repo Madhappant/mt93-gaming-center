@@ -43,7 +43,7 @@ test('English and Tamil contact links, no unconfirmed address or amounts, no pri
 })
 test('Every room, game cover and controller is served and the video can seek',async t=>{
   const {hit}=setup(t)
-  const images=['mt93.jpeg','controller.webp','mt93-type.svg','pc-room.jpeg','ps-room.jpeg','console-room.jpeg',...A.games.map(g=>g[0]+'.webp'),...A.zones.map(z=>z.id+'.webp')]
+  const images=['mt93.jpeg','controller.webp','mt93-type.svg','pc-room.jpeg','ps-room.jpeg','console-room.jpeg',...A.games.map(g=>'posters/'+g[0]+'.webp'),...A.zones.map(z=>z.id+'.webp')]
   for(const file of images)assert.deepEqual(Buffer.from(await (await hit('/assets/'+file)).arrayBuffer()),readFileSync('public/assets/'+file))
   const video=await hit('/assets/tour.mp4',{headers:{Range:'bytes=0-15'}})
   assert.equal(video.status,206)
@@ -82,9 +82,9 @@ test('Concurrent bookings, retry, privacy, overlap, and cancellation',async t=>{
   assert.equal((await post(sample({minute:630}))).status,201)
   assert.equal(rows().filter(r=>r.cancelled_at).length,1)
 })
-test('Capacity is checked on each half hour for PS5, VR and PC',async t=>{
+test('Capacity is checked on each half hour for PS5 and PC',async t=>{
   const {post}=setup(t)
-  for(const id of ['ps','vr']){
+  for(const id of ['ps']){
     assert.equal((await post(sample({id,game:'',minute:690,duration:30}))).status,201)
     assert.equal((await post(sample({id,game:'',minute:600,duration:120}))).status,409)
   }
@@ -137,4 +137,71 @@ test('Durable queue, automatic retry, owner-only delivery, no mail secrets or to
   assert.doesNotMatch(JSON.stringify(sent),/mock-secret|untrusted/)
   await hit('/')
   assert.equal(sent.length,3)
+})
+
+test('Driving stays phone-only. Invalid dates, unavailable zones and mismatched game requests are rejected',async t=>{
+  const {post,hit,rows}=setup(t)
+  for(const id of ['driving','vr','x']){
+    assert.equal((await hit('/api/availability?id='+id+'&date='+A.asDay(1))).status,400)
+    assert.equal((await post(sample({id,game:''}))).status,400)
+  }
+  assert.equal((await post(sample({game:'acc'}))).status,400)
+  assert.equal(rows().length,0)
+  assert.equal((await post(sample({id:'ps',game:'ghost'}))).status,201)
+  const response=await hit('/api/openings',{headers:{origin:'https://madhappant.github.io'}})
+  assert.equal(response.headers.get('access-control-allow-origin'),'https://madhappant.github.io')
+  const slots=await response.json()
+  assert.deepEqual(Object.keys(slots.next).sort(),['pc','ps'])
+  assert.deepEqual(Object.keys(slots.next.pc).sort(),['date','minute'])
+  assert.equal((await hit('/api/openings',{headers:{origin:'https://other.test'}})).headers.get('access-control-allow-origin'),null)
+})
+test('Private retrieval and atomic rescheduling retain the reference, and reject lost races',async t=>{
+  const {post,rows}=setup(t)
+  const data=sample({game:'gt',id:'ps'}), b=await (await post(data)).json()
+  const change={date:data.date,minute:630,duration:60,token:b.token,revision:0}
+  assert.equal((await post({...change,token:'bad'},'move')).status,400)
+  assert.equal((await post(change,'move',{origin:'https://other.test'})).status,403)
+  const moved=await (await post(change,'move')).json()
+  assert.equal(moved.token,b.token)
+  assert.equal(moved.revision,1)
+  assert.deepEqual(await (await post(change,'move')).json(),moved)
+  assert.equal((await post({...change,minute:840},'move')).status,409)
+  assert.equal((await post(sample({minute:720,id:'ps',game:'fc'}))).status,201)
+  assert.equal((await post({...change,minute:690,revision:1},'move')).status,409)
+  assert.equal(rows().find(r=>r.cancel_key===b.token).minute,630)
+  const live=async()=>await (await post({tokens:[crypto.randomUUID(),b.token]},'tickets')).json()
+  assert.deepEqual(await live(),[moved])
+  assert.equal((await post({token:b.token,revision:0},'cancel')).status,409)
+  assert.equal((await post(moved,'cancel')).status,200)
+  assert.deepEqual(await live(),[])
+  assert.equal((await post(change,'move')).status,409)
+})
+test('Only one customer can move into the last console slot',async t=>{
+  const {post,rows}=setup(t)
+  const tickets=await Promise.all([600,720].map(async minute=>await (await post(sample({minute,id:'ps',game:'fc'}))).json()))
+  const responses=await Promise.all(tickets.map(x=>post({...x,minute:840},'move')))
+  assert.deepEqual(responses.map(r=>r.status).sort(),[200,409])
+  assert.equal(rows().length,2)
+  assert.equal(rows().filter(r=>r.minute===840).length,1)
+})
+
+test('A successful time change queues an updated owner notice once, with no private link',async t=>{
+  const {post}=setup(t,{RESEND_API_KEY:'mock',MT93_FROM_EMAIL:'mail@example.test'})
+  const sent=[]
+  const original=globalThis.fetch
+  t.after(()=>{globalThis.fetch=original})
+  globalThis.fetch=async(url,options)=>{
+    sent.push({mail:JSON.parse(options.body),key:options.headers['Idempotency-Key']})
+    return Response.json({id:'mock'})
+  }
+  const receipt=await (await post(sample())).json()
+  const change={...receipt,minute:960}
+  await post(change,'move')
+  await post(change,'move')
+  assert.equal(sent.length,2)
+  assert.notEqual(sent[0].key,sent[1].key)
+  assert.match(sent[1].mail.subject,/Booking time changed/)
+  assert.match(sent[1].mail.text,/4:00 PM/)
+  assert.deepEqual(sent[1].mail.to,[A.email])
+  assert.ok(!JSON.stringify(sent).includes(receipt.token))
 })

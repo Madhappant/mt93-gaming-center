@@ -1,0 +1,41 @@
+dialog:has(#reserve){width:min(590px,94vw)}
+dialog:has(#tickets){width:min(550px,94vw)}
+#reserve{display:grid;gap:15px}
+#reserve :is(.row,.contact-fields),.pass .row{display:grid;grid-template-columns:1fr 1fr;gap:13px}
+#reserve label{display:grid;gap:6px;font-size:14px;min-width:0;font-weight:600}
+#reserve :is(select,input){min-width:0;width:100%;color:white;border:1px solid #ffffff35;background:#191927;font:inherit;font-size:16px;font-weight:500;border-radius:9px;padding:12px 10px}
+#reserve select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,#ccc 50%),linear-gradient(135deg,#ccc 50%,transparent 50%);background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:30px}
+#reserve :is(select,input):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#reserve :disabled{opacity:.58;cursor:default}
+#reserve input[aria-invalid=true]{border-color:#ff8599}
+.error{color:#ff9db2;font-size:14px}
+.error:empty,.summary:empty{display:none}
+.summary,.pass{padding:16px;background:rgba(var(--rgb),.12);border-radius:11px;border:1px solid rgba(var(--rgb),.28)}
+.summary{display:flex;gap:16px;align-items:center}
+.summary svg{color:var(--accent);width:28px;height:28px}
+.summary small{display:block;margin-top:4px;color:var(--muted);font-size:14px}
+.privacy,.pass{font-size:15px}
+.privacy p{color:#cecddd;margin-top:12px;overflow-wrap:anywhere}
+.privacy summary{cursor:pointer}
+.privacy a,.retry-call,[data-tickets]{color:var(--accent)}
+[data-tickets]{margin:0 auto;padding:8px}
+.modal>.stack+[data-tickets]{margin-top:16px}
+.pass{display:grid;gap:5px;overflow-wrap:anywhere}
+.pass strong{font-size:18px}
+.pass .row{grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.pass button{padding:9px 6px;font-size:14px;border:1px solid #ffffff24;border-radius:8px;background:#ffffff0a}
+.pass button:hover{border-color:var(--accent)}
+.danger{color:#ffa5b0}
+.live .pass,.live .summary:not(:empty){animation:enter .4s var(--ease) both}
+@media(max-width:500px){
+  #reserve{gap:12px}
+  #reserve :is(.row,.contact-fields){gap:10px}
+  #reserve .contact-fields{grid-template-columns:1fr}
+  #reserve label{font-size:14px}
+  #reserve select{font-size:14px}
+  #reserve .summary{padding:10px 12px}
+  #reserve .summary strong{font-size:15px}
+  .pass .row{grid-template-columns:1fr}
+  .pass button{min-height:43px}
+}
+@media(max-width:374px){#reserve .row{grid-template-columns:1fr}}

@@ -2,17 +2,25 @@
 
 The public website serves English and Tamil. A saved request holds capacity until it is cancelled. Staff confirm the visit by phone. The mobile number is optional and is only included in the owner's booking record and email. Requests are saved in the hosted D1 database even when email is waiting for setup.
 
+## Website and booking service
+
+GitHub Pages serves the public catalogue on `gh-pages`. The Worker in this branch runs the same bilingual interface and handles requests. The two sites use separate origins. Booking links include the selected game, zone, language and lighting preferences. They never include a name, phone number or ticket key. Only the booking site keeps private ticket keys. Favourites are local to each browser and origin.
+
+The read-only `/api/openings` endpoint returns the next one-hour opening for each online zone today or tomorrow. The catalogue can enable these hints with a `<meta name="mt93-live" content="enabled">` tag after the endpoint is published. The server rechecks capacity for every request. Phone confirmation is still required.
+
+`POST /api/tickets` reads only tickets whose private keys are supplied in the body. `POST /api/move` changes a future session in a single conditional write. The original time remains held if there is a conflict. Rescheduling retains the original booking reference. An additive migration records the ticket revision and protects against conflicting edits.
+
 ## Managing requests
 
-Look in the Site database's bookings table. Check the reference against the player's ticket. The minute field counts minutes from midnight in India. A nonempty cancelled_at means the guest cancelled. Keep the full cancellation key and request ID private. Visitors can use My Bookings in the same browser to download a calendar file or cancel before the session starts.
+Look in the Site database's bookings table. Check the reference against the player's ticket. The minute field counts minutes from midnight in India. A nonempty cancelled_at means the guest cancelled. Keep the full cancellation key and request ID private. Visitors can use My Bookings in the same browser to download a calendar file, change the time or cancel before the session starts.
 
-The default request window covers 14 days and 10 AM to 11 PM IST. The form assumes two PCs, one PS5 and one VR station. Check these assumptions with the owner. Change public/arena.js for the schedule, catalogue and capacity. The site asks guests to call for directions and hours.
+The default request window covers 14 days and 10 AM to 11 PM IST. The form assumes two PCs and one PS5. Driving simulation is handled exclusively by phone. Check these assumptions with the owner. Change public/arena.js for the schedule, catalogue and capacity. The site asks guests to call for directions and hours.
 
 ## Optional automatic email
 
 Set RESEND_API_KEY as a secret in the site's environment settings. Set MT93_FROM_EMAIL to a sender address on a domain verified in Resend. Never paste credentials in chat, frontend files or Git. Notifications always go to dhanushmass371@gmail.com. Do not put the Gmail password in these fields.
 
-A new request or cancellation schedules delivery after saving. Every homepage visit also retries up to three due notices. The book_sent and cancel_sent fields record email provider acceptance. These fields remain blank if setup is incomplete. If delivery fails, the next attempt waits 30 seconds to one hour and runs on subsequent traffic. Old unsent notices, including cancellations, can be delivered after setup. Provider acceptance does not guarantee inbox placement.
+A new request, time change or cancellation schedules delivery after saving. Every homepage visit also retries up to three due notices. The book_sent and cancel_sent fields record email provider acceptance. These fields remain blank if setup is incomplete. If delivery fails, the next attempt waits 30 seconds to one hour and runs on subsequent traffic. Old unsent notices, including cancellations, can be delivered after setup. Provider acceptance does not guarantee inbox placement.
 
 ## Development
 

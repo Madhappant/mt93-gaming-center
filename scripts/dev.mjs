@@ -20,4 +20,4 @@ createServer(async(req,res)=>{
     if(response.body)Readable.fromWeb(response.body).pipe(res)
     else res.end()
   }catch{res.writeHead(500);res.end()}
-}).listen(port,'0.0.0.0',()=>console.log('Local: http://localhost:'+port))
+}).listen(port,'127.0.0.1',()=>console.log('Local: http://127.0.0.1:'+port))

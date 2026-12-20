@@ -6,6 +6,8 @@ export function localDB(file=':memory:'){
   const db=new DatabaseSync(file)
   if(!db.prepare("SELECT name FROM sqlite_schema WHERE name='bookings'").get())
     db.exec(readFileSync('drizzle/0000_bookings.sql','utf8'))
+  if(!db.prepare("PRAGMA table_info(bookings)").all().some(c=>c.name==='revision'))
+    db.exec(readFileSync('drizzle/0001_revision.sql','utf8'))
   function statement(sql,args=[]){
     return {
       bind:(...values)=>statement(sql,values),

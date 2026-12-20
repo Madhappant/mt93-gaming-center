@@ -50,7 +50,7 @@ const reserve=`INSERT INTO bookings
  ) ON CONFLICT(request_id) DO NOTHING RETURNING *`
 function ticket(row){
   return {id:row.zone,date:row.date,minute:row.minute,duration:row.duration,
-    game:row.game,name:row.player,token:row.cancel_key}
+    game:row.game,name:row.player,token:row.cancel_key,revision:row.revision}
 }
 async function book(db,item){
   const now=Date.now()
@@ -69,13 +69,67 @@ async function book(db,item){
 async function cancel(db,item){
   const token=item?.token
   if(typeof token!=='string'||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(token))return blank(400)
-  const row=await first(db,'SELECT date,minute,cancelled_at FROM bookings WHERE cancel_key=?',token)
+  const row=await first(db,'SELECT date,minute,cancelled_at,revision FROM bookings WHERE cancel_key=?',token)
   if(!row||row.cancelled_at)return reply({ok:true})
   const now=Date.now()
   if(A.start(row.date,row.minute)<=now)return blank(409)
-  await run(db,`UPDATE bookings SET cancelled_at=?,next_attempt=CASE WHEN book_sent IS NOT NULL THEN ? ELSE next_attempt END
-    WHERE cancel_key=? AND cancelled_at IS NULL`,now,now,token)
-  return reply({ok:true})
+  if(item.revision!==undefined&&item.revision!==row.revision)return blank(409)
+  const released=await first(db,`UPDATE bookings SET cancelled_at=?,next_attempt=CASE WHEN book_sent IS NOT NULL THEN ? ELSE next_attempt END
+    WHERE cancel_key=? AND cancelled_at IS NULL AND revision=? RETURNING ref`,now,now,token,row.revision)
+  return released?reply({ok:true}):blank(409)
+}
+
+
+// Only a ticket holder can look up or change a session. Tokens travel in POST bodies.
+const validToken=value=>typeof value==='string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(value)
+async function lookup(db,item){
+  if(!Array.isArray(item?.tokens)||item.tokens.length>32||!item.tokens.every(validToken))return blank(400)
+  if(!item.tokens.length)return reply([])
+  const marks=item.tokens.map(()=>'?').join(',')
+  const {results}=await query(db,`SELECT * FROM bookings WHERE cancel_key IN (${marks})
+    AND cancelled_at IS NULL ORDER BY date, minute`,...item.tokens).all()
+  return reply(results.filter(r=>A.zone(r.zone)?.capacity).map(ticket))
+}
+
+// One conditional write. Never release the original slot before the new slot is secured.
+async function move(db,item){
+  const {token,date,minute,duration,revision}=item||{}
+  if(!validToken(token)||!Number.isSafeInteger(revision)||revision<0)return blank(400)
+  const row=await first(db,'SELECT * FROM bookings WHERE cancel_key=? AND cancelled_at IS NULL',token)
+  const now=Date.now()
+  if(!row||A.start(row.date,row.minute)<=now)return blank(409)
+  if(!A.times(row.zone,date,duration,now).includes(minute))return blank(400)
+  if(row.minute===minute&&row.date===date&&row.duration===duration)return reply(ticket(row))
+  if(revision!==row.revision)return blank(409)
+  const result=await first(db,`UPDATE bookings SET date=?,minute=?,duration=?,revision=revision+1,
+      attempts=0,next_attempt=?,book_sent=NULL
+    WHERE cancel_key=? AND revision=? AND cancelled_at IS NULL AND NOT EXISTS (
+      SELECT 1 FROM (SELECT 0 AS delta UNION ALL SELECT 30 UNION ALL SELECT 60 UNION ALL SELECT 90) AS part
+      WHERE part.delta<? AND (
+        SELECT COUNT(*) FROM bookings b WHERE b.zone=? AND b.date=? AND b.cancelled_at IS NULL
+          AND b.cancel_key<>? AND b.minute<=?+part.delta AND b.minute+b.duration>?+part.delta
+      )>=?
+    ) RETURNING *`,date,minute,duration,now,token,revision,duration,row.zone,date,token,
+    minute,minute,A.zone(row.zone).capacity)
+  return result?reply(ticket(result)):blank(409)
+}
+
+// Send only bookable start times to the catalogue. All ticket operations remain same origin.
+async function openings(db,req){
+  const now=Date.now()
+  const {results}=await query(db,`SELECT zone AS id,date,minute,duration FROM bookings
+    WHERE date IN (?,?) AND cancelled_at IS NULL AND zone IN ('pc','ps')`,A.asDay(0,now),A.asDay(1,now)).all()
+  const next={}
+  for(const id of ['pc','ps']){
+    for(const offset of [0,1]){
+      const date=A.asDay(offset,now)
+      const minute=A.times(id,date,60,now).find(m=>A.fits(results,{id,date,minute:m,duration:60}))
+      if(minute!==undefined){next[id]={date,minute};break}
+    }
+  }
+  const headers={'Vary':'Origin'}
+  if(req.headers.get('Origin')==='https://madhappant.github.io')headers['Access-Control-Allow-Origin']='https://madhappant.github.io'
+  return reply({now,next},200,'application/json; charset=utf-8',headers)
 }
 
 // Durable outbox columns are part of the booking. Serial leases and an HTTP
@@ -85,16 +139,16 @@ function mailConfigured(env){
   return Boolean(env.RESEND_API_KEY && env.MT93_FROM_EMAIL && /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(env.MT93_FROM_EMAIL))
 }
 async function deliver(env,row,event){
-  const action=event==='book'?'New booking request':'Booking cancelled'
+  const action=event==='cancel'?'Booking cancelled':row.revision?'Booking time changed':'New booking request'
   const date=new Date(A.start(row.date,0)).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',weekday:'short',day:'numeric',month:'short',year:'numeric'})
   const response=await fetch('https://api.resend.com/emails',{
     method:'POST',redirect:'error',signal:AbortSignal.timeout(6500),
     headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json',
-      'Idempotency-Key':'mt93-'+event+'-'+row.ref+'-'+row.created_at},
+      'Idempotency-Key':'mt93-'+event+'-'+row.ref+'-'+row.created_at+(row.revision?'-r'+row.revision:'')},
     body:JSON.stringify({from:'MT93 Gaming Center <'+env.MT93_FROM_EMAIL+'>',to:[A.email],
       subject:`MT93 | ${action} #${row.ref} | ${date}`,
       text:['MT93 Gaming Center, Salem',action+' #'+row.ref,'','Player: '+row.player,
-        'Mobile: '+(row.phone?'+91 '+row.phone:'Not supplied'),'Zone: '+A.zone(row.zone).name[0],
+        'Mobile: '+(row.phone?'+91 '+row.phone:'Not supplied'),'Zone: '+(A.zone(row.zone)?.name[0]||'Previous zone'),
         'Game: '+(A.games.find(g=>g[0]===row.game)?.[1]||'No preference'),'Date: '+date,
         `Time: ${clock(row.minute)} – ${clock(row.minute+row.duration)} IST`,
         `Duration: ${row.duration} minutes`].join('\n')})
@@ -112,10 +166,10 @@ async function flush(env){
     const event=row.book_sent?'cancel':'book'
     try{
       await deliver(env,row,event)
-      await run(db,`UPDATE bookings SET ${event}_sent=?,attempts=0,next_attempt=? WHERE ref=?`,Date.now(),Date.now(),row.ref)
+      await run(db,`UPDATE bookings SET ${event}_sent=?,attempts=0,next_attempt=? WHERE ref=? AND revision=?`,Date.now(),Date.now(),row.ref,row.revision)
     }catch{
       const delay=Math.min(3600,30*2**Math.min(row.attempts-1,7))
-      await run(db,'UPDATE bookings SET next_attempt=? WHERE ref=?',Date.now()+delay*1000,row.ref)
+      await run(db,'UPDATE bookings SET next_attempt=? WHERE ref=? AND revision=?',Date.now()+delay*1000,row.ref,row.revision)
       console.warn('MT93 notification deferred. Check sender settings.')
       return
     }
@@ -152,7 +206,7 @@ async function readBody(req){
 async function handle(req,env,ctx){
   const url=new URL(req.url),path=url.pathname,db=env.DB
   if(req.method==='GET'||req.method==='HEAD'){
-    if(path==='/'||path==='/index.html'){
+    if(path==='/'||path==='/index.html'||path==='/booking'){
       if(req.method==='GET')dispatch(env,ctx)
       const origin=url.origin
       const head=`<head><meta name="arena-api" content="enabled" data-mail="${mailConfigured(env)?'enabled':'pending'}">
@@ -167,21 +221,23 @@ async function handle(req,env,ctx){
       await db.prepare('SELECT ref FROM bookings LIMIT 1').first()
       return reply({ok:true})
     }
+    if(path==='/api/openings')return openings(db,req)
     if(path==='/api/availability'){
       const date=url.searchParams.get('date'),id=url.searchParams.get('id')
-      if(!A.zone(id)||!A.validDate(date))return blank(400)
+      if(!A.zone(id)?.capacity||!A.validDate(date))return blank(400)
       const {results}=await query(db,`SELECT zone AS id,date,minute,duration FROM bookings
         WHERE date=? AND zone=? AND cancelled_at IS NULL ORDER BY minute`,date,id).all()
       return reply({now:Date.now(),reserved:results})
     }
   }
-  if(req.method!=='POST'||!['/api/book','/api/cancel'].includes(path))return blank(404)
+  if(req.method!=='POST'||!['/api/book','/api/cancel','/api/move','/api/tickets'].includes(path))return blank(404)
   if(req.headers.get('origin')!==url.origin||['cross-site','same-site'].includes(req.headers.get('sec-fetch-site')))return blank(403)
   if(!/^application\/json(?:\s*;|$)/i.test(req.headers.get('content-type')||''))return blank(415)
   if(!await allowed(req,db,path))return reply({},429,'application/json',{'Retry-After':'600'})
   let item
   try{item=await readBody(req)}catch(error){return blank(error===413?413:400)}
-  const result=path==='/api/book'?await book(db,item):await cancel(db,item)
+  if(path==='/api/tickets')return lookup(db,item)
+  const result=path==='/api/move'?await move(db,item):path==='/api/book'?await book(db,item):await cancel(db,item)
   if(result.ok)dispatch(env,ctx)
   return result
 }

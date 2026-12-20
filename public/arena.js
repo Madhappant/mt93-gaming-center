@@ -10,22 +10,31 @@
     days: 14,
     durations: [30, 60, 120],
     zones: [
-      { id:'pc', icon:'monitor', name:['PC Gaming','PC கேமிங்'], capacity:2,
+      { id:'pc', capacity:2, icon:'monitor', name:['PC Gaming','PC கேமிங்'],
         description:['Keyboard and mouse','கீபோர்டு மற்றும் மவுஸ்'] },
-      { id:'ps', icon:'pad', name:['PlayStation 5','பிளேஸ்டேஷன் 5'], capacity:1,
-        description:['Console and controller','கன்சோல் மற்றும் கண்ட்ரோலர்'] },
-      { id:'vr', icon:'vr', name:['VR Arena','VR அரங்கம்'], capacity:1,
-        description:['Headset and motion controls','ஹெட்செட் மற்றும் மோஷன் கண்ட்ரோலர்கள்'] }
+      { id:'ps', capacity:1, icon:'pad', name:['PlayStation 5','பிளேஸ்டேஷன் 5'],
+        description:['Console and controller','கன்சோல் மற்றும் கன்ட்ரோலர்'] },
+      { id:'driving', icon:'wheel', name:['Driving Simulation','டிரைவிங் சிமுலேஷன்'], phoneOnly:true,
+        description:['Call to confirm your driving session.','நேரத்தை உறுதி செய்ய அழைக்கவும்.'] }
     ],
+    // Poster ID, display title, zones, genre in English and Tamil.
     games: [
-      ['valorant','Valorant',['pc'],['Tactical shooter','குழு சவால்']],
-      ['forza','Forza Horizon 5',['pc','ps'],['Open-world racing','கார் பந்தயம்']],
+      ['gta','Grand Theft Auto V',['pc','ps'],['Open world','திறந்த உலகம்']],
+      ['spider','Marvel’s Spider-Man 2',['ps','pc'],['Action adventure','ஆக்‌ஷன் சாகசம்']],
+      ['forza','Forza Horizon 5',['pc','ps','driving'],['Open-world racing','திறந்தவெளிப் பந்தயம்']],
+      ['rdr2','Red Dead Redemption 2',['pc'],['Western adventure','மேற்கத்திய சாகசம்']],
+      ['ragnarok','God of War Ragnarök',['ps','pc'],['Action adventure','ஆக்‌ஷன் சாகசம்']],
+      ['cyberpunk','Cyberpunk 2077',['pc','ps'],['Action RPG','ஆக்‌ஷன் ஆர்பிஜி']],
       ['fc','EA Sports FC 25',['ps','pc'],['Football','கால்பந்து']],
+      ['gt','Gran Turismo 7',['ps','driving'],['Circuit racing','சுற்றுப் பாதைப் பந்தயம்']],
       ['tekken','Tekken 8',['ps','pc'],['Fighting','சண்டை']],
+      ['wukong','Black Myth: Wukong',['pc','ps'],['Action RPG','ஆக்‌ஷன் ஆர்பிஜி']],
+      ['valorant','Valorant',['pc'],['Tactical shooter','தந்திரச் சண்டை']],
+      ['acc','Assetto Corsa Competizione',['driving'],['GT racing','ஜிடி பந்தயம்']],
       ['rocket','Rocket League',['pc','ps'],['Car football','கார் கால்பந்து']],
-      ['gt','Gran Turismo 7',['ps'],['Racing simulation','கார் பந்தயம்']],
-      ['table','Eleven Table Tennis',['vr'],['Table tennis','டேபிள் டென்னிஸ்']],
-      ['synth','Synth Riders',['vr'],['Music & rhythm','இசை மற்றும் நடனம்']]
+      ['ghost','Ghost of Tsushima',['ps','pc'],['Samurai adventure','சாமுராய் சாகசம்']],
+      ['elden','Elden Ring',['pc','ps'],['Action RPG','ஆக்‌ஷன் ஆர்பிஜி']],
+      ['dirt','DiRT Rally 2.0',['driving'],['Rally racing','ராலி பந்தயம்']]
     ]
   }
   const zone = id => arena.zones.find(z => z.id === id)
@@ -37,7 +46,7 @@
       && Number.isFinite(start(date,0)) && asDay(0,start(date,0))===date
   }
   function times(id,date,duration,now=Date.now()){
-    if(!zone(id)||!arena.durations.includes(duration)||!validDate(date,now))return []
+    if(!zone(id)?.capacity||!arena.durations.includes(duration)||!validDate(date,now))return []
     const values=[]
     for(let t=arena.opening; t+duration<=arena.closing; t+=30) {
       if(start(date,t)>now) values.push(t)

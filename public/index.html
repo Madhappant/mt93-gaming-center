@@ -5,66 +5,87 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>MT93 Gaming Center — Salem, Tamil Nadu</title>
   <meta property="og:title" content="MT93 Gaming Center — Salem">
+  <meta property="og:image:alt" content="MT93 Gaming Center PC room">
   <meta property="og:type" content="website">
-  <meta property="og:description" content="Explore PC, PlayStation 5 and VR games. Choose a game and request a session in Salem.">
-  <meta name="theme-color" content="#000000">
-  <meta name="description" content="Explore PC, PlayStation 5 and VR at MT93 Gaming Center in Salem. See the rooms, browse games and plan your play time.">
+  <meta property="og:description" content="Browse PC, PS5 and driving simulation games at MT93 in Salem. Call to reserve the driving simulator.">
+  <meta name="theme-color" content="#08080f">
+  <meta name="description" content="Explore PC gaming, PlayStation 5 and driving simulation at MT93 Gaming Center in Salem. Browse games and plan a session.">
   <link rel="icon" href="assets/mt93.jpeg">
-  <link rel="preload" href="assets/mt93-type.svg" as="image">
+  <link rel="preload" href="assets/anton.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/space.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/controller.webp" as="image">
-  <link rel="stylesheet" href="style.css">
-  <script defer src="arena.js"></script>
-  <script defer src="site.js"></script>
-  <script defer src="bookings.js"></script>
+  <link rel="stylesheet" href="style.css?v=ultra2">
+  <link rel="stylesheet" href="upgrade.css?v=ultra2">
+  <link rel="stylesheet" href="booking.css?v=ultra2">
+  <script defer src="arena.js?v=drive1"></script>
+  <script defer src="motion.js?v=ultra2"></script>
+  <script defer src="site.js?v=ultra2"></script>
+  <script defer src="bookings.js?v=ultra2"></script>
 </head>
-<body>
+<body id="home">
   <a class="skip" href="#main" data-ta="முதன்மைப் பகுதிக்குச் செல்க">Skip to content</a>
-  <div class="guides wrap" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-  <header id="home">
-    <h1><a class="mast" href="#home"><img src="assets/mt93-type.svg" alt="MT93 Gaming Center" width="1366" height="130"></a></h1>
+  <header class="dock">
+    <div class="wrap nav-inner">
+      <a href="#home" class="logo" aria-label="MT93 Gaming Center">
+        <span>MT<b>93</b></span><small>Gaming Center</small>
+      </a>
+      <nav id="menu" aria-label="Main">
+        <a href="#home" class="active" data-ta="முகப்பு" aria-current="location">Home</a>
+        <a href="#zones" data-ta="பகுதிகள்">Zones</a>
+        <a href="#games" data-ta="கேம்கள்">Games</a>
+        <a href="#slots" data-ta="நேரம்">Slots</a>
+        <a href="#visit" data-ta="முகவரி">Visit us</a>
+      </nav>
+      <div class="tools">
+        <button id="language"><i data-icon="globe"></i><span lang="ta">தமிழ்</span></button>
+        <a href="#slots" class="btn main topbook" data-choose><span data-ta="முன்பதிவு">Book now</span><i data-icon="calendar"></i></a>
+        <button id="hamburger" aria-controls="menu" aria-expanded="false" aria-label="Menu"><i data-icon="menu"></i></button>
+      </div>
+    </div>
+    <div id="progress" aria-hidden="true"></div>
   </header>
-  <div class="dock">
-    <nav class="wrap" aria-label="Main">
-      <a href="#home" class="active" data-ta="முகப்பு" aria-current="location">Home</a>
-      <a href="#zones" data-ta="பகுதிகள்">Zones</a>
-      <a href="#games" data-ta="கேம்கள்">Games</a>
-      <a href="#slots" data-ta="நேரம்">Slots</a>
-      <a href="#visit" data-ta="முகவரி">Visit us</a>
-      <button data-book="" class="topbook"><span data-ta="முன்பதிவு">Book now</span><i data-icon="calendar"></i></button>
-    </nav>
-  </div>
   <main id="main" tabindex="-1">
     <section class="hero" aria-label="MT93 Gaming Center, Salem">
-      <div class="stage" aria-hidden="true">
-        <div class="orbit">
+      <div class="wrap lead">
+        <div class="tagline">
+          <a class="place" href="#visit"><i data-icon="pin"></i><span data-ta="சேலம், தமிழ்நாடு">Salem, Tamil Nadu</span></a>
+          <h1><span data-ta="உங்கள் ஆட்டம்">Level up</span> <span data-ta="அடுத்த கட்டத்தில்!">your game.</span></h1>
+        </div>
+        <div class="stage" data-scene="ps" aria-hidden="true">
+          <div class="scene-photo pc-art"><img src="assets/pc.webp" width="900" height="600" decoding="async" alt=""></div>
+          <div class="scene-photo drive-art"><img src="assets/driving.webp" width="1200" height="530" decoding="async" alt=""></div>
+          <canvas id="orbit"></canvas>
           <div class="prism">
-            <img fetchpriority="high" class="pad" src="assets/controller.webp" alt="">
-            <i class="spark one"></i><i class="spark two"></i><i class="spark three"></i>
+            <div class="float">
+              <img fetchpriority="high" class="pad" src="assets/controller.webp" width="1859" height="846" alt="">
+              <i class="spark one"></i><i class="spark two"></i><i class="spark three"></i>
+            </div>
+          </div>
+        </div>
+        <div class="switcher" role="group" aria-label="Explore gaming zones">
+          <button data-scene-choice="ps" aria-pressed="true"><i data-icon="pad"></i>PS5</button>
+          <button data-scene-choice="pc" aria-pressed="false"><i data-icon="monitor"></i>PC</button>
+          <button data-scene-choice="driving" aria-pressed="false"><i data-icon="wheel"></i><span data-ta="டிரைவிங்">Driving</span></button>
+        </div>
+        <div class="intro">
+          <p data-ta="சேலம் MT93 கேமிங் சென்டரில் PC, பிளேஸ்டேஷன் 5 மற்றும் டிரைவிங் சிமுலேஷன்.">PC gaming, PlayStation 5 and driving simulation at MT93 Gaming Center.</p>
+          <div class="lead-actions">
+            <a class="btn main" href="#slots" data-choose><span data-ta="நேரம் தேர்வு">Book a slot</span><i data-icon="calendar"></i></a>
+            <button class="tour-link" data-tour><span class="preview"><i data-icon="play"></i></span>
+              <span data-ta="அரங்க வீடியோ">Arena tour</span>
+            </button>
           </div>
         </div>
       </div>
-      <div class="wrap lead">
-        <div class="local">
-          <img class="emblem" src="assets/mt93.jpeg" width="50" height="50" alt="MT93">
-          <div><span data-ta="சேலம், இந்தியா">Salem, India</span><time id="time"></time></div>
-        </div>
-        <div class="intro">
-          <p data-ta="சேலத்தின் MT93 கேமிங் சென்டர். நண்பர்களுடன் PC, பிளேஸ்டேஷன் 5, VR கேம்களை விளையாடுங்கள்.">MT93 Gaming Center, Salem. Play on PC, PlayStation 5 or step into VR.</p>
-          <div class="lead-actions">
-            <button class="btn main" data-book=""><span data-ta="நேரம் தேர்வு">Book a slot</span><i data-icon="calendar"></i></button>
-            <a class="btn ghost" href="#games"><span data-ta="கேம்கள்">View games</span></a>
-          </div>
-        </div>
-        <button class="tour-link" data-tour>
-          <span class="preview">
-            <img src="assets/pc-room.jpeg" alt="">
-            <i data-icon="play"></i>
-          </span>
-          <span class="tour-caption"><span data-ta="அரங்க வீடியோ">Arena tour</span><small>00:15</small></span>
-          
-        </button>
+      <div class="wrap rail">
+        <div class="local"><time id="time"></time></div>
+        <a href="#zones" class="explore"><i data-icon="down"></i><span data-ta="கீழே செல்லவும்">Scroll to explore</span></a>
         <div class="utility">
-          <button id="language"><i data-icon="globe"></i><span lang="ta">தமிழ்</span></button>
+          <div class="lights" role="group" aria-label="Lighting">
+            <button data-hue="violet" aria-pressed="true" aria-label="Violet"></button>
+            <button data-hue="ice" aria-pressed="false" aria-label="Ice blue"></button>
+            <button data-hue="pink" aria-pressed="false" aria-label="Pink"></button>
+          </div>
           <button id="motion" aria-label="Pause motion"><i data-icon="pause"></i></button>
         </div>
       </div>
@@ -72,7 +93,7 @@
     <section class="wrap block" id="zones" aria-labelledby="zones-title">
       <div class="bar">
         <h2 id="zones-title" data-ta="கேமிங் பகுதிகள்">Gaming zones</h2>
-        <a href="#slots" class="text-link"><span data-ta="நேரம் தேர்வு">View slots</span></a>
+        <a href="#slots" class="text-link"><span data-ta="நேரம் தேர்வு">View slots</span><i data-icon="clock"></i></a>
       </div>
       <div id="zone-grid"></div>
     </section>
@@ -81,16 +102,24 @@
         <h2 id="games-title" data-ta="கேம்கள்">Game library</h2>
         <div id="filters" class="filters" role="group" aria-label="Platforms"></div>
       </div>
+      <div class="library-tools">
+        <label class="search"><i data-icon="search"></i><input type="search" id="search" autocomplete="off" placeholder="Find a game or genre" aria-label="Find a game or genre"></label>
+        <button id="saved" aria-pressed="false"><i data-icon="heart"></i><span data-ta="பிடித்தவை">Favourites</span><b></b></button>
+      </div>
+      <div class="catalogue-note">
+        <span id="game-count" role="status" aria-live="polite"></span>
+        <span data-ta="வருவதற்கு முன் உங்களுக்குப் பிடித்த கேம் உள்ளதா என்று அழைத்துக் கேளுங்கள்.">Call ahead to confirm your game is available.</span>
+      </div>
+      <div id="no-results" hidden><p data-ta="கேம்கள் கிடைக்கவில்லை. வேறு பெயரில் தேடவும்.">No matches. Try a different title or genre.</p><button class="text-link" id="reset-games" data-ta="அனைத்தையும் காட்டு">Show all games</button></div>
       <div id="game-grid" class="game-grid"></div>
     </section>
     <section id="slots" class="wrap block grid" aria-labelledby="slots-title">
       <div class="slot-heading">
         <h2 id="slots-title" data-ta="விளையாட்டு நேரம்">Play time</h2>
-        <p data-ta="கால அளவையும் கேமிங் பகுதியையும் தேர்வு செய்து, விருப்பமான நேரத்தைக் கோருங்கள். வருவதற்கு முன் அழைத்து உறுதி செய்யுங்கள்.">Choose a duration and zone to request a time. Call to confirm your game and slot before you travel.</p>
-        <div class="filters" role="group" id="durations" aria-label="Session length"></div>
+        <p data-ta="PC அல்லது PS5 நேரத்தை ஆன்லைனில் தேர்வு செய்யுங்கள். டிரைவிங் சிமுலேஷனுக்கு எங்களை அழைத்து முன்பதிவு செய்யுங்கள்.">Request a PC or PS5 session online. For driving simulation, call us to reserve a time.</p>
         <a class="text-link call" data-call hidden><i data-icon="phone"></i><span data-ta="அழைக்கவும்">Call us</span></a>
       </div>
-      <div id="slot-list"></div>
+      <div><div id="slot-list"></div><a class="text-link ticket-link" data-my href="#slots"><i data-icon="ticket"></i><span data-ta="என் பதிவுகள்">My bookings</span></a></div>
     </section>
     <section id="visit" class="wrap block grid" aria-labelledby="visit-title">
       <div class="visit-copy">
@@ -108,17 +137,17 @@
       </div>
       <div id="gallery" role="group" aria-label="Gaming rooms"></div>
     </section>
-    <section class="closer wrap" aria-label="Booking">
-      <button data-book=""><span data-ta="நேரம் தேர்வு">Book a slot</span></button>
+    <section class="closer" aria-label="Booking">
+      <a href="#slots" data-choose><span data-ta="நேரம் தேர்வு">Book a slot</span><i data-icon="calendar"></i></a>
     </section>
   </main>
   <footer>
     <div class="wrap grid">
       <a href="#home" class="brand"><img src="assets/mt93.jpeg" class="emblem" width="50" height="50" alt=""><b>MT93<br>Gaming Center</b></a>
-      <button class="text-link" data-tickets><span data-ta="என் பதிவுகள்">My bookings</span></button>
+      <a class="text-link" data-my href="https://mt93-gaming-center-salem.snugforum1.chatgpt.site/#disclaimer"><span data-ta="என் பதிவுகள்">My bookings</span><i data-icon="ticket"></i></a>
       <a href="https://www.youtube.com/@MT93GAMING" target="_blank" rel="noopener noreferrer" class="text-link">@MT93GAMING</a>
-      <a href="#home" class="text-link"><span data-ta="மேலே">Back to top</span></a>
-      <span id="disclaimer"></span>
+      <a href="#home" class="text-link"><span data-ta="மேலே">Back to top</span><i data-icon="up"></i></a>
+      <span id="disclaimer" data-ta="வருவதற்கு முன் கேம் மற்றும் நேரத்தை MT93-க்கு அழைத்து உறுதி செய்யுங்கள்.">Call MT93 to confirm your game and time before you visit.</span>
     </div>
     <img class="mast" src="assets/mt93-type.svg" width="1366" height="130" loading="lazy" alt="">
   </footer>
