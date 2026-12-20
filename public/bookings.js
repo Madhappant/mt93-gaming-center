@@ -8,15 +8,21 @@ const gameName=id=>A.games.find(x=>x[0]===id)?.[1]||''
 const validReceipt=b=>b&&A.validStations(b.id,b.stations)&&typeof b.token==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(b.token)&&
   typeof b.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(b.date)&&Number.isInteger(b.minute)&&A.durations.includes(b.duration)
 const ticketKey=shared?'sessions':'local'
+// Private browsing can reject writes even after the Worker saves the ticket.
+let tabTickets=null
+function keep(list){
+  const saved=save(ticketKey,list)
+  tabTickets=saved?null:list
+  return saved
+}
 const tickets=()=>{
-  const list=read(ticketKey,[])
+  const list=tabTickets??read(ticketKey,[])
   if(!Array.isArray(list))return []
   const current=list.filter(b=>validReceipt(b)&&b.date>=A.asDay(-30))
-  if(current.length!==list.length)save(ticketKey,current)
+  if(current.length!==list.length)keep(current)
   return current
 }
 if(shared)tickets()
-const keep=list=>save(ticketKey,list)
 const mailPending=shared&&$('meta[name="arena-api"]').dataset.mail==='pending'
 const reminder=()=>shared
   ? t('Request a time, then call MT93 to confirm your visit.','நேரத்தைக் கோரிய பின் MT93-ஐ அழைத்து வருகையை உறுதி செய்யுங்கள்.')
@@ -98,13 +104,15 @@ function booking(initialId='pc',duration=60,game='',existing=null,requested=null
       : ''
   }
   let version=0,submitting=false,lastRequest
+  // Keep the last explicit selection while the time list is temporarily empty.
+  let preferred=requested?.minute??existing?.minute
   async function update(message=''){
     const current=++version
     const pc=fields.zone.value==='pc'
     form.querySelector('#station-count').hidden=!pc
     if(!pc)fields.stations.value='1'
     const {id,date,duration,minute,stations}=details()
-    const preferred=minute||(current===1?(requested?.minute??existing?.minute):undefined)
+    if(minute)preferred=minute
     fields.minute.disabled=submit.disabled=true
     fields.minute.innerHTML='<option value="">…</option>'
     error.textContent=message
@@ -139,6 +147,7 @@ function booking(initialId='pc',duration=60,game='',existing=null,requested=null
   form.onchange=e=>{
     if(submitting)return
     if(e.target===fields.minute){
+      preferred=Number(fields.minute.value)||undefined
       submit.disabled=!fields.minute.value
       error.textContent=''
       showTimeRange()
@@ -184,6 +193,13 @@ function booking(initialId='pc',duration=60,game='',existing=null,requested=null
       const saved=keep([confirmed,...tickets().filter(b=>b.token!==confirmed.token)])
       if(form.isConnected&&dialog.open)showTickets(confirmed,saved)
     }catch(err){
+      if(existing&&err.status===409){
+        const [current]=await request('tickets',{tokens:[existing.token]}).catch(()=>[])
+        if(!current||current.revision!==existing.revision){
+          error.textContent=t('This request may have changed. Reopen My Bookings to check its current time.','பதிவு மாறியிருக்கலாம். என் பதிவுகளை மீண்டும் திறந்து சரிபார்க்கவும்.')
+          return
+        }
+      }
       if(err.status===409||err.status===400)await update(t('That time is no longer available. Pick a new slot.','இந்த நேரம் கிடைக்கவில்லை. வேறு நேரத்தைத் தேர்ந்தெடுக்கவும்.'))
       else{error.textContent=failure(err.status);submit.disabled=false}
     }finally{
@@ -218,7 +234,7 @@ function showTickets(recent=null,saved=true){
     : t('Browser preview only. No booking or email was sent.','உலாவி முன்னோட்டம் மட்டும். முன்பதிவோ மின்னஞ்சலோ அனுப்பப்படவில்லை.')
   const title=shared?t('Request saved','கோரிக்கை சேமிக்கப்பட்டது'):t('Preview saved','மாதிரிப் பதிவு சேமிக்கப்பட்டது')
   openDialog(recent?title:t('My Bookings','என் பதிவுகள்'),`
-    <p class="sub">${saved?note:shared?t('MT93 saved your request. Keep this reference and call us to make changes.','MT93 உங்கள் கோரிக்கையைச் சேமித்துள்ளது. பதிவு எண்ணைக் குறித்து வைத்துக்கொள்ளுங்கள். மாற்றங்களுக்கு அழைக்கவும்.'):storageProblem()}</p>
+    <p class="sub">${saved?note:shared?t('Request saved. This tab cannot save tickets after closing. Keep the reference and call MT93 to confirm.','பதிவு சேமிக்கப்பட்டது. இந்தத் தாவலை மூடியபின் பதிவு எண் இங்கே கிடைக்காது. எண்ணைக் குறித்து வைத்து MT93-ஐ அழைத்து உறுதி செய்யவும்.'):storageProblem()}</p>
     <div class="stack" id="tickets">
       ${list.length?list.map(pass).join(''):`<p>${t('No bookings yet.','முன்பதிவுகள் எதுவும் இல்லை.')}</p>`}
       ${shared&&recent&&A.callLink(A.phone)?`<a class="btn ghost" href="${A.callLink(A.phone)}">${icon('phone')} ${t('Call MT93','MT93-ஐ அழைக்கவும்')}</a>`:''}
@@ -238,7 +254,8 @@ function cancel(b){
     button.disabled=true
     try{
       if(shared)await request('cancel',{token:b.token,revision:b.revision||0})
-      if(!keep(tickets().filter(item=>item.token!==b.token)))throw new Error()
+      const stored=keep(tickets().filter(item=>item.token!==b.token))
+      if(!shared&&!stored)throw new Error()
       loadStarts()
       document.dispatchEvent(new Event('arena:changed'))
       if(button.isConnected&&dialog.open)showTickets()
@@ -252,7 +269,7 @@ function calendar(b){
   const iso=ms=>new Date(ms).toISOString().replace(/[-:]/g,'').slice(0,15)+'Z'
   const start=A.start(b.date,b.minute)
   const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//MT93//Arena//EN','BEGIN:VEVENT',
-    `UID:${ref(b)}-${start}@mt93.local`,`DTSTAMP:${iso(Date.now())}`,`DTSTART:${iso(start)}`,`DTEND:${iso(start+b.duration*60000)}`,
+    `UID:${ref(b)}@mt93.local`,`SEQUENCE:${Number.isSafeInteger(b.revision)?b.revision:0}`,`DTSTAMP:${iso(Date.now())}`,`DTSTART:${iso(start)}`,`DTEND:${iso(start+b.duration*60000)}`,
     `SUMMARY:${shared?'Request':'Demo'} - MT93 ${A.zone(b.id).name[0]}${b.stations===2?' (2 PCs)':''}`,shared?'DESCRIPTION:Call MT93 to confirm.':'DESCRIPTION:Sample booking only.','END:VEVENT','END:VCALENDAR','']
   const a=document.createElement('a')
   a.href=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/calendar'}))

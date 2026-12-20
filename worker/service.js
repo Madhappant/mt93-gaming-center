@@ -73,7 +73,8 @@ async function cancel(db,item){
   if(!row||row.cancelled_at)return reply({ok:true})
   const now=Date.now()
   if(A.start(row.date,row.minute)<=now)return blank(409)
-  if(item.revision!==undefined&&item.revision!==row.revision)return blank(409)
+  // Tickets created before revisions were introduced can only cancel revision zero.
+  if((item.revision===undefined?0:item.revision)!==row.revision)return blank(409)
   const released=await first(db,`UPDATE bookings SET cancelled_at=?,next_attempt=CASE WHEN book_sent IS NOT NULL THEN ? ELSE next_attempt END
     WHERE cancel_key=? AND cancelled_at IS NULL AND revision=? RETURNING ref`,now,now,token,row.revision)
   return released?reply({ok:true}):blank(409)
@@ -139,8 +140,11 @@ function publicTimes(req,data,status=200){
 
 async function schedule(db,req,params){
   const now=Date.now(),id=params.get('id'),date=params.get('date')
-  const duration=Number(params.get('duration')),stations=Number(params.get('stations')??1)
-  if(!A.validDate(date,now)||!A.durations.includes(duration)||!A.validStations(id,stations))
+  const rawDuration=params.get('duration'),rawStations=params.get('stations')??'1'
+  const duration=Number(rawDuration),stations=Number(rawStations)
+  if(['date','id','duration','stations'].some(k=>params.getAll(k).length>1)
+    ||String(duration)!==rawDuration||String(stations)!==rawStations
+    ||!A.validDate(date,now)||!A.durations.includes(duration)||!A.validStations(id,stations))
     return publicTimes(req,{now},400)
   const {results}=await query(db,`SELECT zone AS id,date,minute,duration,stations FROM bookings
     WHERE date=? AND zone=? AND cancelled_at IS NULL`,date,id).all()
@@ -150,7 +154,9 @@ async function schedule(db,req,params){
 
 // Durable outbox columns are part of the booking. Serial leases and an HTTP
 // idempotency key avoid duplicate sends after retries and concurrent workers.
-const pending='(book_sent IS NULL OR (cancelled_at IS NOT NULL AND cancel_sent IS NULL))'
+// A cancellation supersedes an unsent request. Never announce both on recovery.
+// Match the existing partial index first, then discard superseded notices.
+const pending='(book_sent IS NULL OR (cancelled_at IS NOT NULL AND cancel_sent IS NULL)) AND (cancelled_at IS NULL OR cancel_sent IS NULL)'
 function mailConfigured(env){
   return Boolean(env.RESEND_API_KEY && env.MT93_FROM_EMAIL && /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(env.MT93_FROM_EMAIL))
 }
@@ -180,13 +186,14 @@ async function flush(env){
     const row=await first(db,`UPDATE bookings SET next_attempt=?,attempts=attempts+1
       WHERE ref=(SELECT ref FROM bookings WHERE ${pending} AND next_attempt<=? ORDER BY next_attempt LIMIT 1) RETURNING *`,now+90000,now)
     if(!row)return
-    const event=row.book_sent?'cancel':'book'
+    const event=row.cancelled_at!==null?'cancel':'book'
     try{
       await deliver(env,row,event)
-      await run(db,`UPDATE bookings SET ${event}_sent=?,attempts=0,next_attempt=? WHERE ref=? AND revision=?`,Date.now(),Date.now(),row.ref,row.revision)
+      await run(db,`UPDATE bookings SET ${event}_sent=?,attempts=0,next_attempt=? WHERE ref=? AND revision=? AND next_attempt=?`,Date.now(),Date.now(),row.ref,row.revision,row.next_attempt)
     }catch{
       const delay=Math.min(3600,30*2**Math.min(row.attempts-1,7))
-      await run(db,'UPDATE bookings SET next_attempt=? WHERE ref=? AND revision=?',Date.now()+delay*1000,row.ref,row.revision)
+      await run(db,`UPDATE bookings SET next_attempt=? WHERE ref=? AND revision=? AND next_attempt=?
+        AND cancelled_at IS ?`,Date.now()+delay*1000,row.ref,row.revision,row.next_attempt,row.cancelled_at)
       console.warn('MT93 notification deferred. Check sender settings.')
       return
     }
@@ -262,6 +269,8 @@ async function handle(req,env,ctx){
   return result
 }
 export default {async fetch(request,env,ctx){
-  try{return await handle(request,env,ctx)}
-  catch{console.warn('MT93 request failed. Check database configuration.');return blank(503)}
+  let result
+  try{result=await handle(request,env,ctx)}
+  catch{console.warn('MT93 request failed. Check database configuration.');result=blank(503)}
+  return request.method==='HEAD'?new Response(null,{status:result.status,headers:result.headers}):result
 }}

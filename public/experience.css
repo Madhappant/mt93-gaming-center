@@ -109,7 +109,17 @@
 }
 .compare{margin-top:22px;color:var(--accent)}
 #schedule{scroll-margin-block-start:18px}
-body:has(#schedule[hidden]) .compare{display:none}
+/* Keep the action in reach on phones without hiding keyboard focus. */
+@media(max-width:760px) and (min-height:500px){
+  #selection{
+    position:sticky;bottom:max(8px,env(safe-area-inset-bottom));z-index:2;
+    gap:8px;padding:12px;border-radius:14px;border:1px solid rgba(var(--rgb),.65);
+    background:#10101cf7;box-shadow:0 -8px 30px #0808158c;font-size:14px
+  }
+  #continue-time{font-size:15px;min-height:44px;padding:9px 12px}
+  #starts button{scroll-margin-block:12px 142px}
+  #schedule select{font-size:16px}
+}
 
 #schedule select,#reserve select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--accent) 51%),linear-gradient(135deg,var(--accent) 50%,transparent 51%);background-position:right 18px center,right 12px center;background-repeat:no-repeat;background-size:6px 6px;padding-right:32px}
 @media(forced-colors:active){#schedule select,#reserve select{appearance:auto}}

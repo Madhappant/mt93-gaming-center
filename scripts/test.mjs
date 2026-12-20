@@ -122,10 +122,11 @@ test('Durable queue, automatic retry, owner-only delivery, no mail secrets or to
   env.MT93_FROM_EMAIL='mail@example.test'
   await hit('/')
   assert.ok(rows()[0].next_attempt>Date.now())
-  await post({token:receipt.token},'cancel')
   assert.equal(sent.length,1)
   env.DB.db.exec('UPDATE bookings SET next_attempt=0')
   await hit('/')
+  assert.equal(sent.length,2)
+  await post({token:receipt.token},'cancel')
   assert.equal(sent.length,3)
   assert.deepEqual(sent[1],sent[0])
   assert.match(sent[2].mail.subject,/cancelled/)
@@ -288,4 +289,149 @@ test('Older databases keep their private ticket, revision and single PC through 
   assert.equal((await post(sample({stations:2}))).status,409)
   assert.equal((await post(sample())).status,201)
   assert.equal(rows().length,2)
+})
+
+
+test('A moved ticket cannot be cancelled with a missing or outdated revision',async t=>{
+  const {post,rows}=setup(t)
+  const ticket=await (await post(sample())).json()
+  const updated=await (await post({...ticket,minute:660},'move')).json()
+  assert.equal((await post({token:ticket.token},'cancel')).status,409)
+  assert.equal((await post(ticket,'cancel')).status,409)
+  assert.equal(rows()[0].cancelled_at,null)
+  assert.equal((await post(updated,'cancel')).status,200)
+})
+test('Enabling mail after cancellation does not announce a cancelled slot as a new booking',async t=>{
+  const {env,post,hit}=setup(t)
+  const ticket=await (await post(sample())).json()
+  await post(ticket,'cancel')
+  const orig=globalThis.fetch,sent=[]
+  t.after(()=>{globalThis.fetch=orig})
+  globalThis.fetch=async(_,opt)=>{
+    sent.push(JSON.parse(opt.body).subject)
+    return Response.json({id:'mock'})
+  }
+  env.RESEND_API_KEY='mock'
+  env.MT93_FROM_EMAIL='mail@example.test'
+  await hit('/')
+  await hit('/')
+  assert.equal(sent.length,1)
+  assert.match(sent[0],/cancelled/)
+})
+test('The database preserves ticket integrity and uses an index for time conflicts',async t=>{
+  const {env,post}=setup(t)
+  await post(sample({stations:2}))
+  const db=env.DB.db
+  assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok')
+  const plan=db.prepare('EXPLAIN QUERY PLAN SELECT minute,duration,stations FROM bookings WHERE date=? AND zone=? AND cancelled_at IS NULL').all(A.asDay(1),'pc')
+  assert.ok(plan.some(r=>r.detail.includes('by_slot')))
+  assert.throws(()=>db.exec("UPDATE bookings SET zone='ps' WHERE stations=2"),/CHECK/)
+  assert.throws(()=>db.exec('UPDATE bookings SET stations=0'),/CHECK/)
+})
+test('The tour supports seeking and rejects empty byte ranges',async t=>{
+  const {hit}=setup(t)
+  const video=range=>hit('/assets/tour.mp4',{headers:{Range:range}})
+  assert.equal((await video('bytes=-')).status,416)
+  assert.equal((await video('bytes=-0')).status,416)
+  const last=await video('bytes=-16')
+  assert.equal(last.status,206)
+  assert.deepEqual(Buffer.from(await last.arrayBuffer()),readFileSync('public/assets/tour.mp4').subarray(-16))
+})
+test('HEAD omits response bodies for static files, errors and live routes',async t=>{
+  const {hit}=setup(t)
+  for(const url of ['/robots.txt','/healthz','/sitemap.xml','/api/openings','/assets/tour.mp4','/missing']){
+    assert.equal((await hit(url,{method:'HEAD'})).body,null,url)
+  }
+})
+test('Time queries reject malformed and duplicate inputs',async t=>{
+  const {hit}=setup(t)
+  for(const suffix of ['duration=6e1','duration=60&stations=0x1','duration=60&duration=30','duration=60&stations=1&stations=2']){
+    const r=await hit('/api/schedule?id=pc&date='+A.asDay(1)+'&'+suffix)
+    assert.equal(r.status,400,suffix)
+  }
+})
+
+test('Claiming an email uses the database queue index instead of sorting the whole bookings table',async t=>{
+  const {env,hit}=setup(t,{RESEND_API_KEY:'mock',MT93_FROM_EMAIL:'mail@example.test'})
+  const db=env.DB,prepare=db.prepare
+  let plan
+  db.prepare=sql=>{
+    if(sql.includes('WHERE ref=(SELECT ref FROM bookings')){
+      plan=db.db.prepare('EXPLAIN QUERY PLAN '+sql).all(90,1).map(r=>r.detail).join(' ')
+    }
+    return prepare(sql)
+  }
+  await hit('/')
+  assert.match(plan,/pending_email/)
+  assert.doesNotMatch(plan,/TEMP B-TREE/)
+})
+test('A failed email for an older time cannot postpone or acknowledge a newer request',async t=>{
+  const {env,hit,post,rows}=setup(t)
+  const ticket=await (await post(sample())).json()
+  const orig=globalThis.fetch,messages=[]
+  t.after(()=>{globalThis.fetch=orig})
+  let start,finish
+  const started=new Promise(r=>{start=r})
+  const done=new Promise(r=>{finish=r})
+  globalThis.fetch=async(_,options)=>{
+    messages.push(JSON.parse(options.body))
+    if(messages.length>1)return Response.json({id:'updated'})
+    start()
+    await done
+    return new Response('',{status:503})
+  }
+  env.RESEND_API_KEY='mock'
+  env.MT93_FROM_EMAIL='mail@example.test'
+  const first=hit('/')
+  await started
+  const second=post({...ticket,minute:900},'move')
+  // The test adapter waits for all background tasks at the end of each response.
+  try{
+    for(let i=0;i<50&&messages.length<2;i++)await new Promise(r=>setImmediate(r))
+  }finally{finish()}
+  await first
+  assert.equal((await second).status,200)
+  assert.equal(messages.length,2)
+  assert.match(messages[1].subject,/time changed/)
+  assert.match(messages[1].text,/3:00 PM/)
+  assert.ok(rows()[0].book_sent)
+  assert.equal(rows()[0].attempts,0)
+})
+test('Every offered start across the booking window matches a separate half-hour capacity model',async t=>{
+  const {hit,post}=setup(t)
+  const sessions=[
+    {minute:600,duration:60,stations:1},{minute:660,duration:30,stations:2},
+    {minute:780,duration:120,stations:1},{minute:840,duration:120,stations:1},
+    {minute:1320,duration:60,stations:2}
+  ]
+  for(const session of sessions)assert.equal((await post(sample(session))).status,201)
+  for(let day=1;day<14;day++){
+    const date=A.asDay(day)
+    for(const [id,stations] of [['pc',1],['pc',2],['ps',1]]){
+      for(const duration of [30,60,120]){
+        const response=await hit('/api/schedule?'+new URLSearchParams({date,id,duration,stations}))
+        assert.equal(response.status,200)
+        const expected=[]
+        for(let start=600;start+duration<=1380;start+=30){
+          const full=day===1&&id==='pc'&&Array.from({length:duration/30},(_,i)=>start+30*i).some(slot=>
+            sessions.reduce((sum,b)=>sum+(slot>=b.minute&&slot<b.minute+b.duration?b.stations:0),stations)>2)
+          if(!full)expected.push(start)
+        }
+        assert.deepEqual((await response.json()).times,expected)
+      }
+    }
+  }
+})
+test('Every homepage script, stylesheet and preload exists, with no duplicate IDs or broken anchors',async t=>{
+  const {hit}=setup(t)
+  const html=await (await hit('/')).text()
+  const ids=[...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1])
+  assert.equal(new Set(ids).size,ids.length)
+  for(const match of html.matchAll(/href="#([^"]+)"/g))assert.ok(ids.includes(match[1]),match[1])
+  for(const [,url] of html.matchAll(/(?:src|href)="((?:assets\/|[\w-]+\.(?:js|css))[^"]*)"/g)){
+    const res=await hit('/'+url,{method:'HEAD'})
+    assert.equal(res.status,200,url)
+    assert.ok(Number(res.headers.get('content-length'))>0,url)
+  }
+  assert.doesNotMatch(html,/\bVR\b|₹|\bprices?\b/i)
 })

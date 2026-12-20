@@ -120,12 +120,11 @@
     selected=minute
     summary.hidden=minute===null
     for(const button of starts.children)button.setAttribute('aria-pressed',+button.value===minute)
-    if(summary.hidden)return
+    if(summary.hidden){$('#continue-time').removeAttribute('href');return}
     $('#chosen-time').textContent=dayText(date.value)+' · '+clock(minute)+' – '+clock(minute+(+length.value))+' IST'
     link()
   }
   async function check(reset=false,retried=false){
-    if(!active||document.hidden)return
     if(dayBase!==A.asDay(0,serverTime())){days();reset=true}
     if(reset){
       pick(null)
@@ -133,6 +132,11 @@
       status.textContent=t('Checking times…','நேரங்களைச் சரிபார்க்கிறோம்…')
     }
     task?.abort()
+    task=null
+    if(!active||document.hidden){
+      starts.removeAttribute('aria-busy')
+      return
+    }
     const controller=task=new AbortController()
     const timeout=setTimeout(()=>controller.abort(),10000)
     const fields=filter()
@@ -146,6 +150,9 @@
       if(Number.isFinite(data.now))offset=data.now-Date.now()
       if(!retried&&dayBase!==A.asDay(0,serverTime()))return check(true,true)
       if(!response.ok||!Array.isArray(data.times)||data.date!==fields.date)throw Error()
+      // The public catalogue can be released independently of the booking service.
+      // Reveal the finder only after that service has returned a usable schedule.
+      schedule.hidden=false
       const {times}=data
       const lost=selected!==null&&!times.includes(selected)
       status.textContent=!times.length?t('No times left. Try a different date or duration.','நேரங்கள் இல்லை. தேதி அல்லது கால அளவை மாற்றவும்.'):
@@ -157,7 +164,12 @@
           const button=document.createElement('button')
           button.value=m
           button.textContent=clock(m)
-          button.onclick=()=>pick(m)
+          button.onclick=()=>{
+            pick(m)
+            const edge=summary.getBoundingClientRect().top
+            if(button.getBoundingClientRect().bottom>edge&&edge>0)
+              button.scrollIntoView({block:'center',behavior:still?'instant':'smooth'})
+          }
           return button
         }))
         if(focused)(starts.querySelector('[value="'+focused+'"]')||starts.firstChild||date).focus({preventScroll:true})
@@ -181,6 +193,7 @@
     fill(device,[['pc-1',t('1 PC','1 கணினி')],['pc-2',t('2 PCs together','2 கணினிகள்')],['ps-1','PlayStation 5']],device.value)
     fill(length,A.durations.map(n=>[String(n),t(n+' minutes',n+' நிமிடங்கள்')]),length.value||'60')
     days()
+    pick(selected)
     check()
   }
   document.addEventListener('arena:render',localize)
@@ -188,14 +201,14 @@
   document.addEventListener('arena:changed',()=>check())
   localize()
   if(!shared&&!$('meta[name="mt93-live"]'))return
-  schedule.hidden=false
+  schedule.hidden=!shared
   for(const el of [device,date,length])el.onchange=()=>check(true)
   $('#retry-times').onclick=()=>check()
   if(window.IntersectionObserver){
     new IntersectionObserver(([entry])=>{
       active=entry.isIntersecting
       if(active)check()
-    },{rootMargin:'240px'}).observe(schedule)
+    },{rootMargin:'240px'}).observe($('#slots'))
   }else{active=true;check(true)}
   document.addEventListener('visibilitychange',()=>check())
   setInterval(()=>check(),60000)

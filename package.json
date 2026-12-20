@@ -6,6 +6,9 @@
   "scripts":{
     "build":"node scripts/build.mjs && node scripts/validate-artifact.mjs",
     "dev":"node scripts/dev.mjs",
-    "test":"node --test scripts/test.mjs"
+    "pretest":"npm run build",
+    "test":"node --test scripts/test.mjs",
+    "pretest:ui":"npm run build",
+    "test:ui":"node scripts/ui-test.cjs"
   }
 }

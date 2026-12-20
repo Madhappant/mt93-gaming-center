@@ -17,7 +17,7 @@ const bookingURL=(zone,game='')=>{
   const args=new URLSearchParams({lang:tamil?'ta':'en',lights:hue,paused:still?'1':'0'})
   if(zone)args.set('zone',zone)
   if(game)args.set('game',game)
-  return bookingPage+'/?'+args.toString()+(zone?'#slots':'#disclaimer')
+  return bookingPage+'/?'+args.toString()+(zone?'#slots':'#tickets')
 }
 const paths = {
   previousTrack:'M5 5v14M19 5 9 12l10 7Z',nextTrack:'M19 5v14M5 5l10 7-10 7Z',
@@ -101,9 +101,17 @@ function cover(id){
     <img class="poster" loading="lazy" decoding="async" src="${src}" alt="">
   </span>`
 }
-function matchTitle(g,value){
-  const terms=[g[1],...g[3],g[0],g[1].split(' ').map(w=>w[0]).join('')].join(' ').toLocaleLowerCase()
-  return value.trim().toLocaleLowerCase().split(/\s+/).every(term=>terms.includes(term))
+// Normalize spelling and punctuation while retaining Tamil vowel signs.
+const searchKey=value=>value.toLowerCase().normalize('NFD')
+  .replace(/[\u0300-\u036f]/g,'').replace(/[^\p{L}\p{M}\p{N}]+/gu,'')
+const aliases={gta:'GTA 5 Grand Theft Auto 5',rdr2:'Red Dead 2',ragnarok:'GOW Ragnarok',fc:'FC25',forza:'FH5'}
+function matchTitle([id,title,,genres],value){
+  const acronym=title.split(' ').map(w=>w[0]).join('')
+  const keys=[title,...genres,id,acronym,aliases[id]||''].map(searchKey)
+  return value.trim().split(/\s+/).every(term=>{
+    const query=searchKey(term)
+    return keys.some(key=>key.includes(query))
+  })
 }
 function clearSearch(){
   favourites=false
@@ -116,7 +124,7 @@ function showGames(){
   const prompt=t('Find a game or genre','கேம் அல்லது வகையைத் தேடு')
   $('#search').placeholder=prompt
   $('#search').setAttribute('aria-label',prompt)
-  $('#saved b').textContent=savedList.size
+  updateSavedLabel()
   $('#saved').setAttribute('aria-pressed',favourites)
   $('#no-results').hidden=visible.length!==0
   $('#game-count').textContent=t(visible.length+' '+(visible.length===1?'game':'games'),visible.length+' கேம்கள்')
@@ -136,6 +144,10 @@ function showGames(){
 $('#search').oninput=showGames
 $('#saved').onclick=()=>{favourites=!favourites;showGames()}
 $('#reset-games').onclick=()=>{clearSearch();platform='all';showGames();$('#search').focus()}
+function updateSavedLabel(){
+  $('#saved b').textContent=savedList.size
+  $('#saved').setAttribute('aria-label',t('Favourites','பிடித்தவை')+' ('+savedList.size+')')
+}
 function toggleFavourite(button){
   const id=button.dataset.fav
   if(savedList.has(id))savedList.delete(id)
@@ -147,7 +159,7 @@ function toggleFavourite(button){
     const cards=$$('.fav')
     ;(cards[Math.min(index,cards.length-1)]||$('#saved')).focus({preventScroll:true})
   }else{
-    $('#saved b').textContent=savedList.size
+    updateSavedLabel()
     button.setAttribute('aria-pressed',savedList.has(id))
     if(!still)button.animate?.([{transform:'scale(.82)'},{transform:'scale(1.24)'},{transform:'scale(1)'}],{duration:300})
   }
@@ -166,10 +178,12 @@ function chooseZone(){
   openDialog(t('Choose a zone','கேமிங் பகுதியைத் தேர்வு செய்யுங்கள்'),`
     <div class="stack">${A.zones.map(z=>`
       <a class="option" href="${destination(z)}">${icon(z.icon)}<span>${tr(z.name)}
-        <small>${z.phoneOnly?t('Call ','அழைக்கவும் ')+callNumber():z.id==='pc'?t('Choose one or both PCs','ஒன்று அல்லது இரண்டு கணினிகள்'):t('Select a time online','ஆன்லைனில் நேரம் தேர்வு செய்யுங்கள்')}</small></span></a>`).join('')}
+        <small>${z.phoneOnly?t('Call ','அழைக்கவும் ')+callNumber():z.id==='pc'&&!$('#schedule').hidden?t('Choose one or both PCs','ஒன்று அல்லது இரண்டு கணினிகள்'):t('Select a time online','ஆன்லைனில் நேரம் தேர்வு செய்யுங்கள்')}</small></span></a>`).join('')}
     </div>
     <a class="text-link compare" href="#schedule">${icon('clock')} ${t('Compare start times','நேரங்களை ஒப்பிடுங்கள்')}</a>`)
-  $('.compare').onclick=()=>dialog.close()
+  const compare=$('.compare')
+  if($('#schedule').hidden)compare.href='#slots'
+  compare.onclick=()=>dialog.close()
 }
 function render(){
   document.documentElement.lang=t('en-IN','ta')
@@ -415,26 +429,49 @@ function setScene(id,animate=true){
 $$('[data-scene-choice]').forEach(b=>b.onclick=()=>{if(scene!==b.dataset.sceneChoice)setScene(b.dataset.sceneChoice)})
 function refreshLinks(){
   $$('a[data-my]').forEach(a=>a.href=bookingURL(''))
-  $$('a[data-session]').forEach(a=>a.href=destination(A.zone(a.dataset.session)))
+  $$('a[data-session]').forEach(setSlotURL)
   if(scene==='pc')$('.lead-actions .main').href=bookingURL('pc')
   document.dispatchEvent(new Event('arena:links'))
 }
+let openingRequest=0
+function setSlotURL(link){
+  const zone=A.zone(link.dataset.session)
+  if(zone.phoneOnly){link.href=A.callLink(A.phone);return}
+  const url=new URL(bookingURL(zone.id))
+  if(link.dataset.date&&link.dataset.minute){
+    url.searchParams.set('date',link.dataset.date)
+    url.searchParams.set('minute',link.dataset.minute)
+    url.searchParams.set('duration','60')
+  }
+  link.href=url.href
+}
+function showOpening(id,entry,now){
+  const link=$('[data-session="'+id+'"]'),small=link.querySelector('small')
+  if(entry&&A.times(id,entry.date,60,now).includes(entry.minute)){
+    link.dataset.date=entry.date
+    link.dataset.minute=entry.minute
+    const time=formatTime.format(A.start(entry.date,entry.minute))
+    small.textContent=t('Next 60 min','அடுத்த ஒரு மணி நேரம்')+' · '+
+      (A.asDay(0,now)===entry.date?t('Today','இன்று'):t('Tomorrow','நாளை'))+' '+time+' IST'
+  }else{
+    delete link.dataset.date
+    delete link.dataset.minute
+    small.textContent=tr(A.zone(id).description)
+  }
+  setSlotURL(link)
+}
 async function loadStarts(){
   if(!window.fetch||document.hidden)return
+  if(!shared&&!$('meta[name="mt93-live"]'))return
+  const request=++openingRequest
   try{
-    if(!shared&&!document.querySelector('meta[name="mt93-live"]'))return
-    const r=await fetch(bookingPage+'/api/openings',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(6500)})
+    const r=await fetch(bookingPage+'/api/openings',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(9000)})
     if(!r.ok)throw Error()
     const {next,now}=await r.json()
-    const today=new Date(now+19800000).toISOString().slice(0,10)
-    for(const id of ['pc','ps']){
-      const entry=next[id], small=$('[data-session="'+id+'"] small')
-      if(!entry){small.textContent=tr(A.zone(id).description);continue}
-      const time=formatTime.format(new Date(entry.date+'T00:00:00+05:30').getTime()+entry.minute*60000)
-      small.textContent=t('Next 60 min','அடுத்த ஒரு மணி நேரம்')+' · '+(today===entry.date?t('Today','இன்று'):t('Tomorrow','நாளை'))+' '+time+' IST'
-    }
+    if(request!==openingRequest)return
+    for(const id of ['pc','ps'])showOpening(id,next[id],now)
   }catch{
-    for(const id of ['pc','ps'])$('[data-session="'+id+'"] small').textContent=tr(A.zone(id).description)
+    if(request===openingRequest)for(const id of ['pc','ps'])showOpening(id,null)
   }
 }
 if(window.IntersectionObserver){
@@ -442,7 +479,7 @@ if(window.IntersectionObserver){
     if(entry.isIntersecting)loadStarts()
   })
   observer.observe($('#slots'))
-}
+}else loadStarts()
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('#slots').getBoundingClientRect().top<innerHeight)loadStarts()})
 setInterval(()=>{const box=$('#slots').getBoundingClientRect();if(box.top<innerHeight&&box.bottom>0)loadStarts()},90000)
 
