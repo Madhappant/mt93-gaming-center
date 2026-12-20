@@ -20,6 +20,7 @@ const bookingURL=(zone,game='')=>{
   return bookingPage+'/?'+args.toString()+(zone?'#slots':'#disclaimer')
 }
 const paths = {
+  previousTrack:'M5 5v14M19 5 9 12l10 7Z',nextTrack:'M19 5v14M5 5l10 7-10 7Z',
   heart:'M20.5 5.3a5.6 5.6 0 0 0-8 .1L12 6l-.6-.6a5.6 5.6 0 0 0-8 8L12 21l8.6-7.6a5.7 5.7 0 0 0-.1-8.1Z',
   search:'M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-2.3 5.7L22 22',
   plus:'M4 12h16M12 4v16',
@@ -165,8 +166,10 @@ function chooseZone(){
   openDialog(t('Choose a zone','கேமிங் பகுதியைத் தேர்வு செய்யுங்கள்'),`
     <div class="stack">${A.zones.map(z=>`
       <a class="option" href="${destination(z)}">${icon(z.icon)}<span>${tr(z.name)}
-        <small>${z.phoneOnly?t('Call ','அழைக்கவும் ')+callNumber():t('Select a time online','ஆன்லைனில் நேரம் தேர்வு செய்யுங்கள்')}</small></span></a>`).join('')}
-    </div>`)
+        <small>${z.phoneOnly?t('Call ','அழைக்கவும் ')+callNumber():z.id==='pc'&&!$('#schedule').hidden?t('Choose one or both PCs','ஒன்று அல்லது இரண்டு கணினிகள்'):t('Select a time online','ஆன்லைனில் நேரம் தேர்வு செய்யுங்கள்')}</small></span></a>`).join('')}
+    </div>
+    <a class="text-link compare" href="#schedule">${icon('clock')} ${t('Compare start times','நேரங்களை ஒப்பிடுங்கள்')}</a>`)
+  $('.compare').onclick=()=>dialog.close()
 }
 function render(){
   document.documentElement.lang=t('en-IN','ta')
@@ -226,6 +229,7 @@ function render(){
   $('.lights').setAttribute('aria-label',t('Lighting','ஒளி நிறம்'))
   setLighting()
   drawScroll()
+  document.dispatchEvent(new Event('arena:render'))
 }
 $('#language').onclick=()=>{tamil=!tamil;save('ta',tamil);render();if($('#slots').getBoundingClientRect().top<innerHeight)loadStarts()}
 function syncMotion(){
@@ -338,9 +342,9 @@ function zoneInfo(id){
       <button class="btn ghost" data-browse="${id}">${icon(z.icon)} ${t('Browse games','கேம்களைப் பார்')}</button>
     </div>`,`<img class="zone-banner" src="assets/${id}.webp" alt="">`)
 }
-function gameInfo(id){
+function gameInfo(id,fromSpotlight=false){
   const [,title,ids,genre]=A.games.find(g=>g[0]===id)
-  const zones=platform==='all'?ids:[platform]
+  const zones=fromSpotlight||platform==='all'?ids:[platform]
   const driving=zones.some(k=>A.zone(k).phoneOnly)
   const online=zones.filter(k=>!A.zone(k).phoneOnly).map(platformName).join(' / ')
   const call=`<a class="btn ${driving?'main':'ghost'}" href="${A.callLink(A.phone)}">${icon('phone')}<span>${callNumber()}</span></a>`
@@ -390,6 +394,7 @@ const themes={
 function setScene(id,animate=true){
   scene=id
   stage.dataset.scene=id
+  $('.hero').dataset.scene=id
   const copy=themes[id]
   const words=$$('h1 span')
   words.forEach((word,i)=>word.textContent=tr(copy[i]))
@@ -412,6 +417,7 @@ function refreshLinks(){
   $$('a[data-my]').forEach(a=>a.href=bookingURL(''))
   $$('a[data-session]').forEach(a=>a.href=destination(A.zone(a.dataset.session)))
   if(scene==='pc')$('.lead-actions .main').href=bookingURL('pc')
+  document.dispatchEvent(new Event('arena:links'))
 }
 async function loadStarts(){
   if(!window.fetch||document.hidden)return
