@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync, mkdtempSync, rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {DatabaseSync} from 'node:sqlite'
 import {localDB} from './local-db.mjs'
 import app from '../dist/server/index.js'
 const A=globalThis.arena
@@ -31,7 +32,7 @@ test('English and Tamil contact links, no unconfirmed address or amounts, no pri
   assert.match(page,/தமிழ்/)
   assert.equal(A.callLink(A.phone),'tel:+918072360246')
   assert.equal(A.email,'dhanushmass371@gmail.com')
-  for(const path of ['/', '/arena.js','/site.js','/style.css','/bookings.js']){
+  for(const path of ['/', '/arena.js','/site.js','/style.css','/bookings.js','/experience.js','/experience.css','/motion.js']){
     const res=await hit(path)
     assert.equal(res.status,200)
     assert.doesNotMatch(await res.text(),/₹|\bINR\b|pricing|\bprices?\b|hourly|\brates?\b|விலை|கட்டண|Five Roads|Open every day/i)
@@ -110,7 +111,7 @@ test('Durable queue, automatic retry, owner-only delivery, no mail secrets or to
     sent.push({mail:JSON.parse(options.body),key:options.headers['Idempotency-Key']})
     return sent.length===1?new Response('',{status:503}):Response.json({id:'mock'})
   }
-  const data=sample({to:'untrusted@example.test'})
+  const data=sample({stations:2,to:'untrusted@example.test'})
   const receipt=await (await post(data)).json()
   assert.equal(sent.length,0)
   assert.equal(rows()[0].book_sent,null)
@@ -131,6 +132,7 @@ test('Durable queue, automatic retry, owner-only delivery, no mail secrets or to
   assert.ok(rows()[0].cancel_sent)
   assert.match(sent[0].mail.text,/வீரர்/)
   assert.match(sent[0].mail.text,/9876543210/)
+  assert.match(sent[0].mail.text,/Stations: 2/)
   assert.match(sent[0].mail.text,/10:00 AM – 11:00 AM IST/)
   assert.deepEqual(sent[0].mail.to,[A.email])
   assert.ok(!JSON.stringify(sent).includes(receipt.token))
@@ -204,4 +206,86 @@ test('A successful time change queues an updated owner notice once, with no priv
   assert.match(sent[1].mail.text,/4:00 PM/)
   assert.deepEqual(sent[1].mail.to,[A.email])
   assert.ok(!JSON.stringify(sent).includes(receipt.token))
+})
+
+test('One two-PC request competes with a single player without overbooking',async t=>{
+  const {post,rows}=setup(t)
+  const requests=[2,1].map(stations=>sample({stations}))
+  const race=await Promise.all(requests.map(data=>post(data)))
+  assert.deepEqual(race.map(r=>r.status).sort(),[201,409])
+  const winner=race.findIndex(r=>r.status===201)
+  const ticket=await race[winner].json()
+  assert.equal(ticket.stations,requests[winner].stations)
+  assert.deepEqual(await (await post(requests[winner])).json(),ticket)
+  assert.equal((await post({...requests[winner],stations:3-ticket.stations})).status,409)
+  assert.equal(rows().length,1)
+})
+test('Two-PC moves preserve both stations, release both on cancellation and protect the old time',async t=>{
+  const {post,slots,rows}=setup(t)
+  const pair=await (await post(sample({stations:2}))).json()
+  assert.equal((await slots('pc')).length,2)
+  assert.equal((await post(sample({minute:630}))).status,409)
+  assert.equal((await post(sample({minute:720}))).status,201)
+  assert.equal((await post({...pair,minute:660,duration:120},'move')).status,409)
+  assert.equal(rows()[0].minute,600)
+  assert.equal((await post({...pair,minute:630,stations:1},'move')).status,400)
+  const moved=await (await post({...pair,minute:630},'move')).json()
+  assert.equal(moved.stations,2)
+  assert.equal(moved.token,pair.token)
+  assert.equal(moved.revision,1)
+  assert.equal((await post(sample({minute:660}))).status,409)
+  assert.equal((await post(moved,'cancel')).status,200)
+  assert.equal((await post(sample({minute:630,stations:2}))).status,201)
+})
+test('Public schedule shows only start times, with per-half-hour capacity across the full duration',async t=>{
+  const {post,hit}=setup(t)
+  const date=A.asDay(1), origin='https://madhappant.github.io'
+  const query=(stations,host=origin)=>hit('/api/schedule?date='+date+'&id=pc&duration=60&stations='+stations,{headers:{origin:host}})
+  await post(sample({minute:630,duration:30}))
+  const result=await query(2)
+  assert.equal(result.headers.get('access-control-allow-origin'),origin)
+  const data=await result.json()
+  assert.deepEqual(Object.keys(data).sort(),['date','now','times'])
+  assert.equal(data.date,date)
+  assert.deepEqual(data.times,A.times('pc',date,60).slice(2))
+  assert.deepEqual((await (await query(1)).json()).times,A.times('pc',date,60))
+  assert.equal((await query(1,'https://other.test')).headers.get('access-control-allow-origin'),null)
+  await post(sample({minute:660,duration:60,stations:2}))
+  assert.equal((await (await query(1)).json()).times[1],720)
+})
+test('Invalid station counts, dates and phone-only zones cannot enter the schedule',async t=>{
+  const {hit,post,rows}=setup(t)
+  const date=A.asDay(1)
+  for(const stations of [null,0,-1,1.5,'2',3,true]){
+    assert.equal((await post(sample({stations}))).status,400)
+  }
+  assert.equal((await post(sample({id:'ps',game:'',stations:2}))).status,400)
+  for(const q of ['id=ps&stations=2','id=pc&stations=0','id=driving','id=x','id=pc&stations=1.5']){
+    assert.equal((await hit('/api/schedule?duration=60&date='+date+'&'+q)).status,400)
+  }
+  assert.equal((await hit('/api/schedule?duration=90&id=pc&date='+date)).status,400)
+  assert.equal((await hit('/api/schedule?duration=60&id=pc&date='+A.asDay(14))).status,400)
+  assert.equal(rows().length,0)
+})
+
+test('Older databases keep their private ticket, revision and single PC through the station migration',async t=>{
+  const folder=mkdtempSync(join(tmpdir(),'mt93-legacy-'))
+  const file=join(folder,'bookings.sqlite')
+  const legacy=new DatabaseSync(file)
+  const token=crypto.randomUUID(),data=sample()
+  try{
+    legacy.exec(readFileSync('drizzle/0000_bookings.sql','utf8'))
+    legacy.exec(readFileSync('drizzle/0001_revision.sql','utf8'))
+    legacy.prepare(`INSERT INTO bookings(ref,player,zone,date,minute,duration,created_at,request_id,cancel_key,next_attempt,revision)
+      VALUES ('LEGACY',?,'pc',?,600,60,0,?,?,0,3)`).run(data.name,data.date,data.requestId,token)
+  }finally{legacy.close()}
+  const {post,rows}=setup(t,{},file)
+  t.after(()=>rmSync(folder,{recursive:true,force:true,maxRetries:3}))
+  const [old]=await (await post({tokens:[token]},'tickets')).json()
+  assert.equal(old.stations,1)
+  assert.equal(old.token,token)
+  assert.equal(old.revision,3)
+  assert.equal((await post(sample({stations:2}))).status,409)
+  assert.equal((await post(sample())).status,201)
+  assert.equal(rows().length,2)
 })

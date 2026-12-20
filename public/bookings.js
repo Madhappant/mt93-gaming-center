@@ -1,10 +1,11 @@
 'use strict'
 const html=value=>String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))
 const clockText=m=>(Math.floor(m/60)%12||12)+':'+String(m%60).padStart(2,'0')+(m<720?' AM':' PM')
+const stationLabel=(id,count=1)=>id==='pc'?' · '+(count===2?t('2 PCs','2 கணினிகள்'):t('1 PC','1 கணினி')):''
 const period=n=>t(n+' min',n+' நிமிடம்')
 const when=date=>new Date(A.start(date,0)).toLocaleDateString(t('en-IN','ta-IN'),{timeZone:'Asia/Kolkata',weekday:'short',day:'numeric',month:'short'})
 const gameName=id=>A.games.find(x=>x[0]===id)?.[1]||''
-const validReceipt=b=>b&&A.zone(b.id)?.capacity&&typeof b.token==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(b.token)&&
+const validReceipt=b=>b&&A.validStations(b.id,b.stations)&&typeof b.token==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(b.token)&&
   typeof b.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(b.date)&&Number.isInteger(b.minute)&&A.durations.includes(b.duration)
 const ticketKey=shared?'sessions':'local'
 const tickets=()=>{
@@ -33,12 +34,12 @@ async function request(url,body){
   if(!result.ok)throw Object.assign(new Error(),{status:result.status})
   return result.json()
 }
-function booking(initialId='pc',duration=60,game='',existing=null){
+function booking(initialId='pc',duration=60,game='',existing=null,requested=null){
   const ids=(A.games.find(g=>g[0]===game)?.[2]||A.zones.map(z=>z.id)).filter(id=>A.zone(id)?.capacity)
   const id=ids.includes(initialId)?initialId:ids[0]
   if(!id)return chooseZone()
   const dates=Array.from({length:A.days},(_,i)=>A.asDay(i))
-  const date=existing?.date||dates.find(d=>A.times(id,d,duration).length)
+  const date=existing?.date||requested?.date||dates.find(d=>A.times(id,d,duration).length)
   openDialog(existing?t('Change time','நேரத்தை மாற்று'):t('Book a Slot','முன்பதிவு'),`
     <p class="sub">${existing?'#'+html(ref(existing))+' · ':''}${game?`<b>${gameName(game)}</b> · `:''}${reminder()}</p>
     <form id="reserve" method="post">
@@ -54,6 +55,9 @@ function booking(initialId='pc',duration=60,game='',existing=null){
         <label>${t('Date','தேதி')}<select name="date">${options(dates.map((d,i)=>[d,i===0?t('Today','இன்று'):i===1?t('Tomorrow','நாளை'):when(d)]),date)}</select></label>
         <label>${t('Start time (IST)','நேரம் (IST)')}<select name="minute" required></select></label>
       </div>
+      <label id="station-count" ${id==='pc'?'':'hidden'}>${t('Number of PCs','கணினிகளின் எண்ணிக்கை')}
+        <select name="stations" ${existing?'disabled':''}>${options([[1,t('1 PC','1 கணினி')],[2,t('2 PCs together','2 கணினிகள் ஒரே நேரத்தில்')]],existing?.stations||requested?.stations||1)}</select>
+      </label>
       <div class="contact-fields" ${existing?'hidden':''}>
       <label>${t('Name or gamer tag','பெயர் அல்லது கேமர் பெயர்')}
         <input name="player" autocomplete="nickname" ${existing?'':'required'} maxlength="40" aria-describedby="player-error" placeholder="${t('Your name','உங்கள் பெயர்')}">
@@ -86,17 +90,21 @@ function booking(initialId='pc',duration=60,game='',existing=null){
     $('#phone-error').textContent=''
     fields.mobile.removeAttribute('aria-invalid')
   }
-  const details=()=>({id:fields.zone.value,date:fields.date.value,duration:Number(fields.duration.value),minute:Number(fields.minute.value),game,name:fields.player.value.trim(),...(shared?{phone:fields.mobile.value.trim()}:{})})
+  const details=()=>({id:fields.zone.value,stations:Number(fields.stations.value),date:fields.date.value,duration:Number(fields.duration.value),minute:Number(fields.minute.value),game,name:fields.player.value.trim(),...(shared?{phone:fields.mobile.value.trim()}:{})})
   function showTimeRange(){
-    const {date,duration,minute}=details()
+    const {id,date,duration,minute,stations}=details()
     form.querySelector('#session-time').innerHTML=fields.minute.value
-      ? `${icon('clock')}<div><strong>${clockText(minute)} – ${clockText(minute+duration)} IST</strong><small>${when(date)} · ${period(duration)}</small></div>`
+      ? `${icon('clock')}<div><strong>${clockText(minute)} – ${clockText(minute+duration)} IST</strong><small>${when(date)} · ${period(duration)}${stationLabel(id,stations)}</small></div>`
       : ''
   }
   let version=0,submitting=false,lastRequest
   async function update(message=''){
     const current=++version
-    const {id,date,duration,minute}=details()
+    const pc=fields.zone.value==='pc'
+    form.querySelector('#station-count').hidden=!pc
+    if(!pc)fields.stations.value='1'
+    const {id,date,duration,minute,stations}=details()
+    const preferred=minute||(current===1?(requested?.minute??existing?.minute):undefined)
     fields.minute.disabled=submit.disabled=true
     fields.minute.innerHTML='<option value="">…</option>'
     error.textContent=message
@@ -105,17 +113,23 @@ function booking(initialId='pc',duration=60,game='',existing=null){
       const {reserved,now}=shared?await request('availability?id='+id+'&date='+date):{reserved:tickets(),now:Date.now()}
       if(current!==version||!form.isConnected)return
       if(existing&&existing.date===date){
-        // Remove exactly one copy of the current reservation when times overlap.
-        const i=reserved.findIndex(b=>b.id===existing.id&&b.minute===existing.minute&&b.duration===existing.duration)
-        if(i!==-1)reserved.splice(i,1)
+        // Availability returns one interval per occupied station.
+        for(let n=0;n<(existing.stations||1);n++){
+          const i=reserved.findIndex(b=>b.id===existing.id&&b.minute===existing.minute&&b.duration===existing.duration)
+          if(i!==-1)reserved.splice(i,1)
+        }
       }
-      const times=A.times(id,date,duration,now).filter(m=>A.fits(reserved,{id,date,duration,minute:m}))
+      const times=A.times(id,date,duration,now).filter(m=>A.fits(reserved,{id,date,duration,minute:m,stations}))
       if(!times.length){
         fields.minute.innerHTML=`<option value="">${t('Unavailable','நேரம் இல்லை')}</option>`
         error.textContent=t('No slots left. Choose another date or duration.','நேரம் காலியாக இல்லை. தேதியை அல்லது கால அளவை மாற்றவும்.')
       }else{
-        fields.minute.innerHTML=options(times.map(m=>[m,clockText(m)]),minute||existing?.minute)
-        fields.minute.disabled=submit.disabled=false
+        const lost=preferred!==undefined&&!times.includes(preferred)
+        const prompt=lost?[[ '',t('Choose a time','நேரம் தேர்வு') ]]:[]
+        fields.minute.innerHTML=options([...prompt,...times.map(m=>[m,clockText(m)])],preferred)
+        fields.minute.disabled=false
+        submit.disabled=lost
+        if(lost)error.textContent=t('That start time is unavailable. Choose another time.','அந்த நேரம் கிடைக்கவில்லை. வேறு நேரத்தைத் தேர்வு செய்யவும்.')
       }
       showTimeRange()
     }catch(err){
@@ -124,7 +138,11 @@ function booking(initialId='pc',duration=60,game='',existing=null){
   }
   form.onchange=e=>{
     if(submitting)return
-    if(e.target===fields.minute)showTimeRange()
+    if(e.target===fields.minute){
+      submit.disabled=!fields.minute.value
+      error.textContent=''
+      showTimeRange()
+    }
     else if(e.target!==fields.player&&e.target!==fields.mobile)update()
   }
   form.onsubmit=async e=>{
@@ -150,7 +168,7 @@ function booking(initialId='pc',duration=60,game='',existing=null){
     try{
       let confirmed
       if(existing){
-        confirmed=await request('move',{token:existing.token,revision:existing.revision||0,date:item.date,minute:item.minute,duration:item.duration})
+        confirmed=await request('move',{token:existing.token,revision:existing.revision||0,stations:item.stations,date:item.date,minute:item.minute,duration:item.duration})
       }else if(shared){
         // Retrying after a lost response must not reserve a second PC.
         const fingerprint=JSON.stringify(item)
@@ -162,6 +180,7 @@ function booking(initialId='pc',duration=60,game='',existing=null){
         confirmed={...item,token:randomKey()}
       }
       loadStarts()
+      document.dispatchEvent(new Event('arena:changed'))
       const saved=keep([confirmed,...tickets().filter(b=>b.token!==confirmed.token)])
       if(form.isConnected&&dialog.open)showTickets(confirmed,saved)
     }catch(err){
@@ -169,7 +188,7 @@ function booking(initialId='pc',duration=60,game='',existing=null){
       else{error.textContent=failure(err.status);submit.disabled=false}
     }finally{
       submitting=false
-      for(const control of form.querySelectorAll("select,input"))if(control===fields.zone&&existing)control.disabled=true
+      for(const control of form.querySelectorAll("select,input"))if((control===fields.zone||control===fields.stations)&&existing)control.disabled=true
         else if(control!==fields.minute||fields.minute.value)control.disabled=false
     }
   }
@@ -182,7 +201,7 @@ function pass(b){
     <strong>${tr(A.zone(b.id).name)} ${b.game?' · '+gameName(b.game):''}</strong>
     <span>${html(b.name)} · #${html(ref(b))}</span>
     <span>${when(b.date)} · ${clockText(b.minute)} – ${clockText(b.minute+b.duration)} IST</span>
-    <span>${period(b.duration)}</span>
+    <span>${period(b.duration)}${stationLabel(b.id,b.stations)}</span>
     ${upcoming?`<div class="row">
       <button data-move="${html(b.token)}">${t('Change time','நேரத்தை மாற்று')}</button>
       <button data-calendar="${html(b.token)}">${t('Save Calendar File','காலண்டரில் சேர்')}</button>
@@ -208,7 +227,7 @@ function showTickets(recent=null,saved=true){
 }
 function cancel(b){
   openDialog(t('Cancel Booking','பதிவை ரத்து செய்'),`
-    <p class="sub">${tr(A.zone(b.id).name)} · ${when(b.date)} · ${clockText(b.minute)} IST<br>
+    <p class="sub">${tr(A.zone(b.id).name)}${stationLabel(b.id,b.stations)} · ${when(b.date)} · ${clockText(b.minute)} IST<br>
     ${t('Cancel this session and release the slot?','இந்தப் பதிவை ரத்து செய்ய வேண்டுமா?')}</p>
     <div class="stack">
       <button class="btn main" data-tickets>${t('Keep Booking','பதிவை வைத்திரு')}</button>
@@ -221,6 +240,7 @@ function cancel(b){
       if(shared)await request('cancel',{token:b.token,revision:b.revision||0})
       if(!keep(tickets().filter(item=>item.token!==b.token)))throw new Error()
       loadStarts()
+      document.dispatchEvent(new Event('arena:changed'))
       if(button.isConnected&&dialog.open)showTickets()
     }catch(err){
       if(button.isConnected)$('.error').textContent=err.status===409?t('Session changed or already started. Reopen My bookings.','பதிவு மாறிவிட்டது அல்லது தொடங்கிவிட்டது. என் பதிவுகளை மீண்டும் திறக்கவும்.'):failure()
@@ -233,7 +253,7 @@ function calendar(b){
   const start=A.start(b.date,b.minute)
   const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//MT93//Arena//EN','BEGIN:VEVENT',
     `UID:${ref(b)}-${start}@mt93.local`,`DTSTAMP:${iso(Date.now())}`,`DTSTART:${iso(start)}`,`DTEND:${iso(start+b.duration*60000)}`,
-    `SUMMARY:${shared?'Request':'Demo'} - MT93 ${A.zone(b.id).name[0]}`,shared?'DESCRIPTION:Call MT93 to confirm.':'DESCRIPTION:Sample booking only.','END:VEVENT','END:VCALENDAR','']
+    `SUMMARY:${shared?'Request':'Demo'} - MT93 ${A.zone(b.id).name[0]}${b.stations===2?' (2 PCs)':''}`,shared?'DESCRIPTION:Call MT93 to confirm.':'DESCRIPTION:Sample booking only.','END:VEVENT','END:VCALENDAR','']
   const a=document.createElement('a')
   a.href=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/calendar'}))
   a.download='MT93-'+ref(b)+'.ics'
@@ -268,7 +288,16 @@ function routeBooking(url){
   const zone=url.searchParams.get('zone')
   if(!A.zone(zone)?.capacity)return chooseZone()
   const game=A.games.find(g=>g[0]===url.searchParams.get('game')&&g[2].includes(zone))
-  booking(zone,60,game?.[0]||'')
+  const number=key=>Number(url.searchParams.get(key))
+  const duration=A.durations.includes(number('duration'))?number('duration'):60
+  const date=url.searchParams.get('date')
+  const stations=A.validStations(zone,number('stations'))?number('stations'):1
+  const minute=number('minute')
+  const validMinute=Number.isInteger(minute)&&minute>=A.opening&&minute<A.closing&&minute%30===0
+  booking(zone,duration,game?.[0]||'',null,{
+    date:A.validDate(date)?date:null,stations,
+    minute:validMinute?(A.validDate(date)?minute:-1):undefined
+  })
 }
 document.addEventListener('click',event=>{
   const link=event.target.closest('a[href]')

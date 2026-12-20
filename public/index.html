@@ -14,13 +14,15 @@
   <link rel="preload" href="assets/anton.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/space.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/controller.webp" as="image">
-  <link rel="stylesheet" href="style.css?v=ultra2">
-  <link rel="stylesheet" href="upgrade.css?v=ultra2">
-  <link rel="stylesheet" href="booking.css?v=ultra2">
-  <script defer src="arena.js?v=drive1"></script>
-  <script defer src="motion.js?v=ultra2"></script>
-  <script defer src="site.js?v=ultra2"></script>
-  <script defer src="bookings.js?v=ultra2"></script>
+  <link rel="stylesheet" href="style.css?v=velocity1">
+  <link rel="stylesheet" href="upgrade.css?v=velocity1">
+  <link rel="stylesheet" href="experience.css?v=velocity1">
+  <link rel="stylesheet" href="booking.css?v=velocity1">
+  <script defer src="arena.js?v=velocity1"></script>
+  <script defer src="motion.js?v=velocity1"></script>
+  <script defer src="site.js?v=velocity1"></script>
+  <script defer src="experience.js?v=velocity1"></script>
+  <script defer src="bookings.js?v=velocity1"></script>
 </head>
 <body id="home">
   <a class="skip" href="#main" data-ta="முதன்மைப் பகுதிக்குச் செல்க">Skip to content</a>
@@ -97,6 +99,23 @@
       </div>
       <div id="zone-grid"></div>
     </section>
+    <aside id="spotlight" aria-labelledby="featured-label" hidden>
+      <div class="wrap marquee-games">
+        <div class="feature-copy">
+          <p class="eyebrow" id="featured-label" data-ta="சிறப்புத் தேர்வுகள்">Featured games</p>
+          <div aria-live="polite" aria-atomic="true">
+            <h2 id="feature-title" lang="en"></h2>
+            <p id="feature-meta"></p>
+          </div>
+          <div class="feature-actions">
+            <button id="view-feature" class="btn main" data-ta="கேம் விவரம்">View game</button>
+            <button id="prev-feature" class="circle"><i data-icon="previousTrack"></i></button>
+            <button id="next-feature" class="circle"><i data-icon="nextTrack"></i></button>
+          </div>
+        </div>
+        <div id="covers" role="group"></div>
+      </div>
+    </aside>
     <section id="games" class="wrap block" aria-labelledby="games-title">
       <div class="bar">
         <h2 id="games-title" data-ta="கேம்கள்">Game library</h2>
@@ -120,6 +139,23 @@
         <a class="text-link call" data-call hidden><i data-icon="phone"></i><span data-ta="அழைக்கவும்">Call us</span></a>
       </div>
       <div><div id="slot-list"></div><a class="text-link ticket-link" data-my href="#slots"><i data-icon="ticket"></i><span data-ta="என் பதிவுகள்">My bookings</span></a></div>
+      <div id="schedule" hidden>
+        <div class="schedule-head">
+          <h3 data-ta="நேரம் தேர்வு">Find a start time</h3>
+          <button id="retry-times" class="text-link" data-ta="புதுப்பி">Refresh</button>
+        </div>
+        <div class="schedule-filters">
+          <label><span data-ta="சாதனம்">Setup</span><select id="equipment"></select></label>
+          <label><span data-ta="தேதி">Date</span><select id="day"></select></label>
+          <label><span data-ta="கால அளவு">Duration</span><select id="length"></select></label>
+        </div>
+        <p id="availability" role="status"></p>
+        <div id="starts"></div>
+        <div id="selection" hidden>
+          <strong aria-live="polite" id="chosen-time"></strong>
+          <a class="btn main" id="continue-time" data-ta="தொடரவும்">Continue booking</a>
+        </div>
+      </div>
     </section>
     <section id="visit" class="wrap block grid" aria-labelledby="visit-title">
       <div class="visit-copy">

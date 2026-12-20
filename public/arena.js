@@ -53,11 +53,14 @@
     }
     return values
   }
+  const validStations=(id,n=1)=>Number.isInteger(n) && n>=1 && n<=zone(id)?.capacity
   // Check each half hour separately so adjacent sessions never count twice.
-  function fits(existing, {id,date,minute,duration}) {
+  function fits(existing, {id,date,minute,duration,stations=1}) {
+    if(!validStations(id,stations))return false
     for(let t=minute; t<minute+duration; t+=30) {
-      const used=existing.filter(b=>b.id===id && b.date===date && b.minute<=t && b.minute+b.duration>t).length
-      if(used>=zone(id).capacity) return false
+      const used=existing.filter(b=>b.id===id && b.date===date && b.minute<=t && b.minute+b.duration>t)
+        .reduce((count,b)=>count+(b.stations??1),0)
+      if(used+stations>zone(id).capacity) return false
     }
     return true
   }
@@ -73,7 +76,7 @@
   }
   function valid(b,now=Date.now()){
     return !!b && validPlayer(b.name) && mobile(b.phone)!==null
-      && times(b.id,b.date,b.duration,now).includes(b.minute)
+      && validStations(b.id,b.stations) && times(b.id,b.date,b.duration,now).includes(b.minute)
       && (b.game===undefined || b.game==='' || arena.games.some(g=>g[0]===b.game && g[2].includes(b.id)))
   }
   function callLink(phone) {
@@ -81,5 +84,5 @@
     if (/^\d{10}$/.test(digits)) return 'tel:+91'+digits
     return /^\+[1-9]\d{7,14}$/.test(digits) ? 'tel:'+digits : ''
   }
-  globalThis.arena={...arena,zone,asDay,start,times,fits,valid,validDate,mobile,validPlayer,callLink}
+  globalThis.arena={...arena,zone,asDay,start,times,fits,valid,validStations,validDate,mobile,validPlayer,callLink}
 })()

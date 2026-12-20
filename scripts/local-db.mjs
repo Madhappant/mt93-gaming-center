@@ -8,6 +8,8 @@ export function localDB(file=':memory:'){
     db.exec(readFileSync('drizzle/0000_bookings.sql','utf8'))
   if(!db.prepare("PRAGMA table_info(bookings)").all().some(c=>c.name==='revision'))
     db.exec(readFileSync('drizzle/0001_revision.sql','utf8'))
+  if(!db.prepare("PRAGMA table_info(bookings)").all().some(c=>c.name==='stations'))
+    db.exec(readFileSync('drizzle/0002_stations.sql','utf8'))
   function statement(sql,args=[]){
     return {
       bind:(...values)=>statement(sql,values),

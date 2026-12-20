@@ -40,30 +40,30 @@ const run=(db,sql,...args)=>query(db,sql,...args).run()
 // A single conditional INSERT checks each half hour against the latest committed
 // schedule. Consecutive sessions never consume capacity at the same time.
 const reserve=`INSERT INTO bookings
- (ref,player,phone,zone,game,date,minute,duration,created_at,request_id,cancel_key,next_attempt)
- SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (
+ (ref,player,phone,zone,game,date,minute,duration,created_at,request_id,cancel_key,next_attempt,stations)
+ SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (
    SELECT 1 FROM (SELECT 0 AS delta UNION ALL SELECT 30 UNION ALL SELECT 60 UNION ALL SELECT 90) AS part
    WHERE part.delta < ? AND (
-     SELECT COUNT(*) FROM bookings b WHERE b.date=? AND b.zone=? AND b.cancelled_at IS NULL
+     SELECT COALESCE(SUM(b.stations),0) FROM bookings b WHERE b.date=? AND b.zone=? AND b.cancelled_at IS NULL
      AND b.minute <= ?+part.delta AND b.minute+b.duration > ?+part.delta
-   ) >= ?
+   ) > ?
  ) ON CONFLICT(request_id) DO NOTHING RETURNING *`
 function ticket(row){
-  return {id:row.zone,date:row.date,minute:row.minute,duration:row.duration,
+  return {id:row.zone,date:row.date,minute:row.minute,duration:row.duration,stations:row.stations,
     game:row.game,name:row.player,token:row.cancel_key,revision:row.revision}
 }
 async function book(db,item){
   const now=Date.now()
   if(!A.valid(item,now)||typeof item.requestId!=='string'||!/^[a-f0-9]{32}$/.test(item.requestId))return blank(400)
-  const {id,date,minute,duration,game='',requestId}=item
+  const {id,date,minute,duration,game='',requestId,stations=1}=item
   const name=item.name.trim(),phone=A.mobile(item.phone)
   const token=crypto.randomUUID()
-  const row=await first(db,reserve,token.slice(0,8).toUpperCase(),name,phone,id,game,date,minute,duration,now,requestId,token,now,
-    duration,date,id,minute,minute,A.zone(id).capacity)
+  const row=await first(db,reserve,token.slice(0,8).toUpperCase(),name,phone,id,game,date,minute,duration,now,requestId,token,now,stations,
+    duration,date,id,minute,minute,A.zone(id).capacity-stations)
   if(row)return reply(ticket(row),201)
   const prior=await first(db,'SELECT * FROM bookings WHERE request_id=?',requestId)
   if(!prior || prior.cancelled_at || prior.zone!==id || prior.player!==name || prior.phone!==phone ||
-      prior.date!==date || prior.minute!==minute || prior.game!==game || prior.duration!==duration)return blank(409)
+      prior.date!==date || prior.minute!==minute || prior.game!==game || prior.duration!==duration || prior.stations!==stations)return blank(409)
   return reply(ticket(prior))
 }
 async function cancel(db,item){
@@ -98,6 +98,7 @@ async function move(db,item){
   const row=await first(db,'SELECT * FROM bookings WHERE cancel_key=? AND cancelled_at IS NULL',token)
   const now=Date.now()
   if(!row||A.start(row.date,row.minute)<=now)return blank(409)
+  if(item.stations!==undefined&&item.stations!==row.stations)return blank(400)
   if(!A.times(row.zone,date,duration,now).includes(minute))return blank(400)
   if(row.minute===minute&&row.date===date&&row.duration===duration)return reply(ticket(row))
   if(revision!==row.revision)return blank(409)
@@ -106,18 +107,18 @@ async function move(db,item){
     WHERE cancel_key=? AND revision=? AND cancelled_at IS NULL AND NOT EXISTS (
       SELECT 1 FROM (SELECT 0 AS delta UNION ALL SELECT 30 UNION ALL SELECT 60 UNION ALL SELECT 90) AS part
       WHERE part.delta<? AND (
-        SELECT COUNT(*) FROM bookings b WHERE b.zone=? AND b.date=? AND b.cancelled_at IS NULL
+        SELECT COALESCE(SUM(b.stations),0) FROM bookings b WHERE b.zone=? AND b.date=? AND b.cancelled_at IS NULL
           AND b.cancel_key<>? AND b.minute<=?+part.delta AND b.minute+b.duration>?+part.delta
-      )>=?
+      )>?
     ) RETURNING *`,date,minute,duration,now,token,revision,duration,row.zone,date,token,
-    minute,minute,A.zone(row.zone).capacity)
+    minute,minute,A.zone(row.zone).capacity-row.stations)
   return result?reply(ticket(result)):blank(409)
 }
 
 // Send only bookable start times to the catalogue. All ticket operations remain same origin.
 async function openings(db,req){
   const now=Date.now()
-  const {results}=await query(db,`SELECT zone AS id,date,minute,duration FROM bookings
+  const {results}=await query(db,`SELECT zone AS id,date,minute,duration,stations FROM bookings
     WHERE date IN (?,?) AND cancelled_at IS NULL AND zone IN ('pc','ps')`,A.asDay(0,now),A.asDay(1,now)).all()
   const next={}
   for(const id of ['pc','ps']){
@@ -127,9 +128,24 @@ async function openings(db,req){
       if(minute!==undefined){next[id]={date,minute};break}
     }
   }
+  return publicTimes(req,{now,next})
+}
+
+function publicTimes(req,data,status=200){
   const headers={'Vary':'Origin'}
   if(req.headers.get('Origin')==='https://madhappant.github.io')headers['Access-Control-Allow-Origin']='https://madhappant.github.io'
-  return reply({now,next},200,'application/json; charset=utf-8',headers)
+  return reply(data,status,'application/json; charset=utf-8',headers)
+}
+
+async function schedule(db,req,params){
+  const now=Date.now(),id=params.get('id'),date=params.get('date')
+  const duration=Number(params.get('duration')),stations=Number(params.get('stations')??1)
+  if(!A.validDate(date,now)||!A.durations.includes(duration)||!A.validStations(id,stations))
+    return publicTimes(req,{now},400)
+  const {results}=await query(db,`SELECT zone AS id,date,minute,duration,stations FROM bookings
+    WHERE date=? AND zone=? AND cancelled_at IS NULL`,date,id).all()
+  const times=A.times(id,date,duration,now).filter(minute=>A.fits(results,{id,date,minute,duration,stations}))
+  return publicTimes(req,{now,date,times})
 }
 
 // Durable outbox columns are part of the booking. Serial leases and an HTTP
@@ -149,6 +165,7 @@ async function deliver(env,row,event){
       subject:`MT93 | ${action} #${row.ref} | ${date}`,
       text:['MT93 Gaming Center, Salem',action+' #'+row.ref,'','Player: '+row.player,
         'Mobile: '+(row.phone?'+91 '+row.phone:'Not supplied'),'Zone: '+(A.zone(row.zone)?.name[0]||'Previous zone'),
+        'Stations: '+row.stations,
         'Game: '+(A.games.find(g=>g[0]===row.game)?.[1]||'No preference'),'Date: '+date,
         `Time: ${clock(row.minute)} – ${clock(row.minute+row.duration)} IST`,
         `Duration: ${row.duration} minutes`].join('\n')})
@@ -221,13 +238,16 @@ async function handle(req,env,ctx){
       await db.prepare('SELECT ref FROM bookings LIMIT 1').first()
       return reply({ok:true})
     }
+    if(path==='/api/schedule')return schedule(db,req,url.searchParams)
     if(path==='/api/openings')return openings(db,req)
     if(path==='/api/availability'){
       const date=url.searchParams.get('date'),id=url.searchParams.get('id')
       if(!A.zone(id)?.capacity||!A.validDate(date))return blank(400)
-      const {results}=await query(db,`SELECT zone AS id,date,minute,duration FROM bookings
+      const {results}=await query(db,`SELECT zone AS id,date,minute,duration,stations FROM bookings
         WHERE date=? AND zone=? AND cancelled_at IS NULL ORDER BY minute`,date,id).all()
-      return reply({now:Date.now(),reserved:results})
+      // One interval per occupied station preserves compatibility with existing tabs.
+      const reserved=results.flatMap(({stations,...interval})=>Array(stations).fill(interval))
+      return reply({now:Date.now(),reserved})
     }
   }
   if(req.method!=='POST'||!['/api/book','/api/cancel','/api/move','/api/tickets'].includes(path))return blank(404)

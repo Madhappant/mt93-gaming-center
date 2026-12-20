@@ -6,7 +6,7 @@ window.createOrbit = function (stage) {
   const ctx = canvas.getContext('2d')
   if (!ctx) return
   const palettes = {
-    violet:['#7545ff','#bc9bff','#5c78ff'],
+    violet:['#7545ff','#bc9bff','#3dbeff'],
     ice:['#158aff','#8afaff','#55b5ff'],
     pink:['#ff327e','#ff9ddd','#ba50ff']
   }
@@ -124,6 +124,104 @@ window.createOrbit = function (stage) {
     ctx.restore()
   }
 
+  // Project a rotating, backlit dial behind the glass pad. No raster frames.
+  function portal(){
+    ctx.save()
+    ctx.translate(-dx*22,-dy*18)
+    ctx.rotate(-.29)
+    ctx.scale(1,.91+.023*Math.sin(time*.55))
+    const light=ctx.createRadialGradient(0,0,225,0,0,470)
+    for(const [p,a] of [[0,'00'],[.45,'2d'],[.49,'60'],[.50,'aa'],[.52,'35'],[1,'00']])
+      light.addColorStop(p,colors[0]+a)
+    ctx.fillStyle=light
+    ctx.fillRect(-470,-470,940,940)
+    const ink=ctx.createLinearGradient(-330,-285,340,290)
+    ink.addColorStop(0,colors[2])
+    ink.addColorStop(.27,'#fcfbff')
+    ink.addColorStop(.56,colors[0])
+    ink.addColorStop(.8,colors[1])
+    ink.addColorStop(1,colors[2])
+    ctx.strokeStyle=ink
+    for(const [radius,sections,part,spin,width,opacity] of [
+      [279,6,.84,.08,1,.24],[317,3,.67,-.12,2,.45],[339,12,.94,.06,1,.7],
+      [347,3,.82,.17,5,.82],[360,6,.49,-.14,1.8,.9],[390,1,1,0,1.2,.23],
+      [418,18,.75,.05,1.4,.16]
+    ]){
+      ctx.beginPath()
+      for(let i=0;i<sections;i++){
+        const theta=tau*i/sections+time*spin+radius
+        ctx.moveTo(radius*Math.cos(theta),radius*Math.sin(theta))
+        ctx.arc(0,0,radius,theta,theta+part*tau/sections)
+      }
+      ctx.lineWidth=width
+      ctx.globalAlpha=opacity
+      ctx.stroke()
+    }
+    ctx.rotate(-.08*time)
+    ctx.beginPath()
+    for(let i=0;i<144;i++){
+      const theta=tau*i/144,x=Math.cos(theta),y=Math.sin(theta)
+      const length=i%12===0?19:i%3===0?10:5
+      ctx.moveTo(372*x,372*y)
+      ctx.lineTo((372+length)*x,(372+length)*y)
+    }
+    ctx.lineWidth=2
+    ctx.globalAlpha=.58
+    ctx.stroke()
+    ctx.globalAlpha=.96
+    for(const side of [-1,1]){
+      const a=time*.25+1.22
+      flare(side*347*Math.cos(a),side*347*Math.sin(a),46,colors[1])
+    }
+    ctx.restore()
+  }
+
+  // Signal pulses follow the same paths as the circuit board traces.
+  function traces(){
+    ctx.save()
+    for(const side of [-1,1]){
+      for(let i=0;i<14;i++){
+        const x=50+i*28,y=(i%2?1:-1)*(230+8*i)
+        ctx.beginPath()
+        ctx.moveTo(side*x,0)
+        ctx.lineTo(side*x,.66*y)
+        ctx.lineTo(side*(x+Math.abs(y)*.34),y)
+        ctx.lineTo(side*645,y)
+        ctx.setLineDash([])
+        ctx.lineWidth=1.6
+        ctx.strokeStyle=colors[i%3]+'75'
+        ctx.stroke()
+        ctx.setLineDash([54,810])
+        ctx.lineDashOffset=-((time*185+i*74)%864)
+        ctx.lineWidth=3
+        ctx.strokeStyle=colors[1]
+        ctx.stroke()
+        ctx.fillStyle=colors[2]
+        ctx.fillRect(side*(x+Math.abs(y)*.34)-4,y-4,8,8)
+      }
+    }
+    ctx.restore()
+  }
+
+  function speedLines(){
+    ctx.save()
+    ctx.translate(dx*30,12)
+    for(let i=0;i<62;i++){
+      const a=tau*i/62
+      const phase=(time*(.34+.04*(i%8))+i*.67)%1
+      const dist=155+510*phase**2
+      const x=Math.cos(a),y=.78*Math.sin(a)
+      ctx.beginPath()
+      ctx.moveTo(x*dist,y*dist)
+      ctx.lineTo(x*dist*(1.2+.26*phase),y*dist*(1.2+.26*phase))
+      ctx.globalAlpha=Math.sin(phase*Math.PI)
+      ctx.strokeStyle=i%4===0?'#ff8553':colors[i%3]
+      ctx.lineWidth=1+phase**2*6
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
+
   function road(){
     ctx.save()
     const bend=Math.sin(time*.53)*45+dx*32
@@ -173,6 +271,7 @@ window.createOrbit = function (stage) {
     ctx.setTransform(scale,0,0,scale,canvas.width/2,canvas.height/2)
     ctx.clearRect(-800,-700,1600,1400)
     ctx.globalCompositeOperation='lighter'
+    ctx.globalAlpha=1
     for(const s of stars) {
       const p=(s.phase+time*s.speed)%1
       const radius=145+p*600, x=Math.cos(s.angle),y=Math.sin(s.angle)*.79
@@ -189,15 +288,18 @@ window.createOrbit = function (stage) {
     ctx.save()
     ctx.translate(dx*12,dy*10)
     if(stage.dataset.scene==='driving'){
+      speedLines()
       road()
       ctx.restore()
       return
     }
     if(stage.dataset.scene==='pc'){
+      traces()
       spectrum()
       ctx.restore()
       return
     }
+    portal()
     ribbon()
     const tilt=-.43+.035*Math.cos(time*.46)
     ring(587,227,tilt,time*.62+2.8,colors[0],1.75)
