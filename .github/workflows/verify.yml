@@ -1,0 +1,30 @@
+name: Optimize original MT93 website artwork
+on:
+  push:
+    branches: [mt93-session-checks]
+permissions:
+  contents: read
+jobs:
+  artwork:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        scene: [pilot, competitor, apex]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: npm install --no-save --package-lock=false sharp@0.34.5
+      - name: Produce WebP for the website
+        run: |
+          node - <<'NODE'
+          const name='${{ matrix.scene }}'
+          const sharp=require('sharp')
+          sharp('art/'+name+'.png').webp({quality:87,effort:5}).toFile(name+'.webp').then(console.log)
+          NODE
+          git hash-object ${{ matrix.scene }}.webp
+          base64 -w 4096 ${{ matrix.scene }}.webp | sed 's/^/WEBP-/'
