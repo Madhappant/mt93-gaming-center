@@ -1,0 +1,22 @@
+name: Verify MT93
+on:
+  push:
+    branches: [main, mt93-session-checks]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  booking:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm test
+      - run: npm install --ignore-scripts --no-save --package-lock=false jsdom@26.1.0
+      - run: npm run test:ui
