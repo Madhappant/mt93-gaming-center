@@ -125,10 +125,15 @@
         const d=option.value,b=document.createElement('button')
         b.value=d
         b.title=dayText(d)
-        const weekday=document.createElement('span'),day=document.createElement('strong')
+        const weekday=document.createElement('span'),short=document.createElement('span'),day=document.createElement('strong')
+        weekday.className='full-day'
+        short.className='short-day'
+        short.setAttribute('aria-hidden','true')
         weekday.textContent=new Date(A.start(d,0)).toLocaleDateString(t('en-IN','ta-IN'),{weekday:'short',timeZone:'Asia/Kolkata'})
         day.textContent=d.slice(-2)
-        b.append(weekday,day,document.createElement('small'))
+        const dow=new Date(d+'T00:00:00Z').getUTCDay()
+        short.textContent=t(weekday.textContent,['ஞா','தி','செ','பு','வி','வெ','ச'][dow])
+        b.append(weekday,short,day,document.createElement('small'))
         b.onclick=()=>{
           if(date.value===d)return
           date.value=d
@@ -139,16 +144,20 @@
     }
     for(const button of week.children){
       button.setAttribute('aria-pressed',button.value===date.value)
+      button.setAttribute('aria-label',button.title)
+      delete button.dataset.full
       button.lastChild.textContent=''
     }
-    const current=week.querySelector('[aria-pressed=true]')
-    if(current)week.scrollLeft=current.offsetLeft-week.firstChild.offsetLeft-(week.clientWidth-current.offsetWidth)/2
   }
   function weekTimes(data){
     if(!Array.isArray(data.days)||data.days.length!==week.childElementCount)return
     if(data.days.some((d,i)=>d.date!==week.children[i].value||!Array.isArray(d.times)))return
     data.days.forEach(({times},i)=>{
-      week.children[i].lastChild.textContent=t(times.length+' starts',times.length+' நேரங்கள்')
+      const button=week.children[i]
+      const count=t(times.length+' starts',times.length+' நேரங்கள்')
+      button.dataset.full=String(!times.length)
+      button.lastChild.textContent=count
+      button.setAttribute('aria-label',button.title+' · '+count)
     })
     return data.days.find(d=>d.date===date.value)?.times
   }
