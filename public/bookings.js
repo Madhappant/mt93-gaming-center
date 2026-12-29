@@ -211,6 +211,35 @@ function booking(initialId='pc',duration=60,game='',existing=null,requested=null
   update()
 }
 const ref=b=>b.token.slice(0,8).toUpperCase()
+async function showHistory(button){
+  const output=button.nextElementSibling
+  if(!output.hidden){
+    output.hidden=true
+    button.setAttribute('aria-expanded','false')
+    return
+  }
+  button.disabled=true
+  try{
+    const events=await request('history',{token:button.dataset.history})
+    const names={created:t('Requested','கோரப்பட்டது'),snapshot:t('Previous booking','முந்தைய பதிவு'),
+      moved:t('Rescheduled','நேரம் மாற்றப்பட்டது'),cancelled:t('Cancelled','ரத்து செய்யப்பட்டது')}
+    output.replaceChildren(...events.map(e=>{
+      const item=document.createElement('li'),time=document.createElement('time')
+      const instant=new Date(e.occurredAt)
+      time.dateTime=instant.toISOString()
+      time.textContent=instant.toLocaleString(t('en-IN','ta-IN'),{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'})+' IST'
+      item.append(names[e.kind]+' · '+when(e.date)+' · '+clockText(e.minute)+' – '+clockText(e.minute+e.duration),time)
+      return item
+    }))
+    if(!events.length)output.textContent=t('No changes recorded.','மாற்றங்கள் இல்லை.')
+  }catch{
+    output.textContent=t('History unavailable. Close and try again.','வரலாற்றைக் காண முடியவில்லை. மீண்டும் முயலுங்கள்.')
+  }finally{
+    button.disabled=false
+    button.setAttribute('aria-expanded','true')
+    output.hidden=false
+  }
+}
 function pass(b){
   const upcoming=A.start(b.date,b.minute)>Date.now()
   return `<article class="pass">
@@ -222,6 +251,8 @@ function pass(b){
       <button data-move="${html(b.token)}">${t('Change time','நேரத்தை மாற்று')}</button>
       <button data-calendar="${html(b.token)}">${t('Save Calendar File','காலண்டரில் சேர்')}</button>
       <button class="danger" data-cancel="${html(b.token)}">${t('Cancel Booking','ரத்து செய்')}</button></div>`:''}
+    ${shared?`<button class="text-link" data-history="${html(b.token)}" aria-expanded="false">${t('Booking history','பதிவு வரலாறு')}</button>
+      <ol class="history" hidden></ol>`:''}
   </article>`
 }
 function showTickets(recent=null,saved=true){
@@ -330,6 +361,7 @@ document.addEventListener('click',event=>{
   const d=button.dataset
   if('tickets' in d)refreshTickets()
   if('book' in d)chooseZone()
+  if(d.history)return showHistory(button)
   if(d.cancel||d.calendar||d.move){
     const b=tickets().find(b=>b.token===(d.cancel||d.calendar||d.move))
     if(!b)return showTickets()

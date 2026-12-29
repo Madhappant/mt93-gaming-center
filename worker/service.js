@@ -77,7 +77,9 @@ async function cancel(db,item){
   if((item.revision===undefined?0:item.revision)!==row.revision)return blank(409)
   const released=await first(db,`UPDATE bookings SET cancelled_at=?,next_attempt=CASE WHEN book_sent IS NOT NULL THEN ? ELSE next_attempt END
     WHERE cancel_key=? AND cancelled_at IS NULL AND revision=? RETURNING ref`,now,now,token,row.revision)
-  return released?reply({ok:true}):blank(409)
+  if(released)return reply({ok:true})
+  const latest=await first(db,'SELECT cancelled_at FROM bookings WHERE cancel_key=?',token)
+  return latest?.cancelled_at?reply({ok:true}):blank(409)
 }
 
 
@@ -92,6 +94,14 @@ async function lookup(db,item){
   return reply(results.filter(r=>A.zone(r.zone)?.capacity).map(ticket))
 }
 
+async function historyFor(db,item){
+  if(!validToken(item?.token))return blank(400)
+  const {results}=await query(db,`SELECT e.kind,e.date,e.minute,e.duration,e.revision,e.occurred_at AS occurredAt
+    FROM bookings b JOIN booking_events e ON b.ref=e.booking_ref
+    WHERE b.cancel_key=? ORDER BY e.id DESC LIMIT 32`,item.token).all()
+  return reply(results)
+}
+
 // One conditional write. Never release the original slot before the new slot is secured.
 async function move(db,item){
   const {token,date,minute,duration,revision}=item||{}
@@ -101,7 +111,9 @@ async function move(db,item){
   if(!row||A.start(row.date,row.minute)<=now)return blank(409)
   if(item.stations!==undefined&&item.stations!==row.stations)return blank(400)
   if(!A.times(row.zone,date,duration,now).includes(minute))return blank(400)
-  if(row.minute===minute&&row.date===date&&row.duration===duration)return reply(ticket(row))
+  const sameTime=b=>b&&b.minute===minute&&b.date===date&&b.duration===duration
+  // Only the current revision and an exact retry of its last change can succeed.
+  if(sameTime(row))return revision===row.revision||revision+1===row.revision?reply(ticket(row)):blank(409)
   if(revision!==row.revision)return blank(409)
   const result=await first(db,`UPDATE bookings SET date=?,minute=?,duration=?,revision=revision+1,
       attempts=0,next_attempt=?,book_sent=NULL
@@ -113,7 +125,9 @@ async function move(db,item){
       )>?
     ) RETURNING *`,date,minute,duration,now,token,revision,duration,row.zone,date,token,
     minute,minute,A.zone(row.zone).capacity-row.stations)
-  return result?reply(ticket(result)):blank(409)
+  if(result)return reply(ticket(result))
+  const latest=await first(db,'SELECT * FROM bookings WHERE cancel_key=? AND cancelled_at IS NULL',token)
+  return sameTime(latest)&&latest.revision===revision+1?reply(ticket(latest)):blank(409)
 }
 
 // Send only bookable start times to the catalogue. All ticket operations remain same origin.
@@ -138,18 +152,27 @@ function publicTimes(req,data,status=200){
   return reply(data,status,'application/json; charset=utf-8',headers)
 }
 
-async function schedule(db,req,params){
+async function schedule(db,req,params,calendar=false){
   const now=Date.now(),id=params.get('id'),date=params.get('date')
   const rawDuration=params.get('duration'),rawStations=params.get('stations')??'1'
   const duration=Number(rawDuration),stations=Number(rawStations)
-  if(['date','id','duration','stations'].some(k=>params.getAll(k).length>1)
-    ||String(duration)!==rawDuration||String(stations)!==rawStations
+  const rawDays=calendar?(params.get('days')??'7'):'1'
+  const count=Number(rawDays)
+  if(['date','id','duration','stations','days'].some(k=>params.getAll(k).length>1)
+    ||String(duration)!==rawDuration||String(stations)!==rawStations||!/^[1-7]$/.test(rawDays)
     ||!A.validDate(date,now)||!A.durations.includes(duration)||!A.validStations(id,stations))
     return publicTimes(req,{now},400)
+  const start=A.start(date,0),end=A.asDay(count-1,start)
+  if(!A.validDate(end,now))return publicTimes(req,{now},400)
   const {results}=await query(db,`SELECT zone AS id,date,minute,duration,stations FROM bookings
-    WHERE date=? AND zone=? AND cancelled_at IS NULL`,date,id).all()
-  const times=A.times(id,date,duration,now).filter(minute=>A.fits(results,{id,date,minute,duration,stations}))
-  return publicTimes(req,{now,date,times})
+    WHERE date BETWEEN ? AND ? AND zone=? AND cancelled_at IS NULL`,date,end,id).all()
+  const days=Array.from({length:count},(_,offset)=>{
+    const day=A.asDay(offset,start)
+    const occupied=results.filter(row=>row.date===day)
+    const times=A.times(id,day,duration,now).filter(minute=>A.fits(occupied,{id,date:day,minute,duration,stations}))
+    return {date:day,times}
+  })
+  return publicTimes(req,calendar?{now,days}:{now,...days[0]})
 }
 
 // Durable outbox columns are part of the booking. Serial leases and an HTTP
@@ -245,6 +268,7 @@ async function handle(req,env,ctx){
       await db.prepare('SELECT ref FROM bookings LIMIT 1').first()
       return reply({ok:true})
     }
+    if(path==='/api/calendar')return schedule(db,req,url.searchParams,true)
     if(path==='/api/schedule')return schedule(db,req,url.searchParams)
     if(path==='/api/openings')return openings(db,req)
     if(path==='/api/availability'){
@@ -257,13 +281,14 @@ async function handle(req,env,ctx){
       return reply({now:Date.now(),reserved})
     }
   }
-  if(req.method!=='POST'||!['/api/book','/api/cancel','/api/move','/api/tickets'].includes(path))return blank(404)
+  if(req.method!=='POST'||!['/api/book','/api/cancel','/api/move','/api/tickets','/api/history'].includes(path))return blank(404)
   if(req.headers.get('origin')!==url.origin||['cross-site','same-site'].includes(req.headers.get('sec-fetch-site')))return blank(403)
   if(!/^application\/json(?:\s*;|$)/i.test(req.headers.get('content-type')||''))return blank(415)
   if(!await allowed(req,db,path))return reply({},429,'application/json',{'Retry-After':'600'})
   let item
   try{item=await readBody(req)}catch(error){return blank(error===413?413:400)}
   if(path==='/api/tickets')return lookup(db,item)
+  if(path==='/api/history')return historyFor(db,item)
   const result=path==='/api/move'?await move(db,item):path==='/api/book'?await book(db,item):await cancel(db,item)
   if(result.ok)dispatch(env,ctx)
   return result

@@ -32,7 +32,7 @@ test('English and Tamil contact links, no unconfirmed address or amounts, no pri
   assert.match(page,/தமிழ்/)
   assert.equal(A.callLink(A.phone),'tel:+918072360246')
   assert.equal(A.email,'dhanushmass371@gmail.com')
-  for(const path of ['/', '/arena.js','/site.js','/style.css','/bookings.js','/experience.js','/experience.css','/motion.js']){
+  for(const path of ['/', '/arena.js','/site.js','/style.css','/bookings.js','/experience.js','/experience.css','/apex.css','/motion.js']){
     const res=await hit(path)
     assert.equal(res.status,200)
     assert.doesNotMatch(await res.text(),/₹|\bINR\b|pricing|\bprices?\b|hourly|\brates?\b|விலை|கட்டண|Five Roads|Open every day/i)
@@ -280,7 +280,11 @@ test('Older databases keep their private ticket, revision and single PC through 
     legacy.prepare(`INSERT INTO bookings(ref,player,zone,date,minute,duration,created_at,request_id,cancel_key,next_attempt,revision)
       VALUES ('LEGACY',?,'pc',?,600,60,0,?,?,0,3)`).run(data.name,data.date,data.requestId,token)
   }finally{legacy.close()}
-  const {post,rows}=setup(t,{},file)
+  const {post,rows,env}=setup(t,{},file)
+  const snapshot=env.DB.db.prepare('SELECT * FROM booking_events').get()
+  assert.equal(snapshot.kind,'snapshot')
+  assert.equal(snapshot.revision,3)
+  assert.equal(snapshot.booking_ref,'LEGACY')
   t.after(()=>rmSync(folder,{recursive:true,force:true,maxRetries:3}))
   const [old]=await (await post({tokens:[token]},'tickets')).json()
   assert.equal(old.stations,1)
@@ -434,4 +438,69 @@ test('Every homepage script, stylesheet and preload exists, with no duplicate ID
     assert.ok(Number(res.headers.get('content-length'))>0,url)
   }
   assert.doesNotMatch(html,/\bVR\b|₹|\bprices?\b/i)
+})
+
+
+test('Seven-day calendar matches daily availability for each setup and only returns start times',async t=>{
+  const {hit,post}=setup(t)
+  const date=A.asDay(1),origin='https://madhappant.github.io'
+  await post(sample({minute:690,duration:120,stations:2}))
+  for(const [id,stations] of [['pc',2],['pc',1],['ps',1]]){
+    const url='?id='+id+'&stations='+stations+'&duration=60&date='
+    const response=await hit('/api/calendar'+url+date,{headers:{origin}})
+    assert.equal(response.status,200)
+    assert.equal(response.headers.get('Access-Control-Allow-Origin'),origin)
+    const {days}=await response.json()
+    assert.equal(days.length,7)
+    for(const [i,day] of days.entries()){
+      assert.equal(day.date,A.asDay(i+1))
+      const single=await (await hit('/api/schedule'+url+day.date)).json()
+      assert.deepEqual(day,{date:single.date,times:single.times})
+    }
+  }
+  const prefix='/api/calendar?id=pc&duration=60&date='
+  for(const extra of ['0','07','1.5','8','1&days=1']){
+    assert.equal((await hit(prefix+date+'&days='+extra)).status,400)
+  }
+  assert.equal((await hit(prefix+A.asDay(8))).status,400)
+  assert.equal((await hit(prefix+A.asDay(13)+'&days=1')).status,200)
+})
+test('Private booking history excludes credentials and retries, even when a move races its retry',async t=>{
+  const {post,env,hit}=setup(t)
+  const item=sample()
+  const {token}=await (await post(item)).json()
+  assert.equal((await post(item)).status,200)
+  const first={token,date:item.date,minute:660,duration:60,revision:0}
+  const race=await Promise.all([post(first,'move'),post(first,'move')])
+  assert.deepEqual(race.map(r=>r.status),[200,200])
+  const second={...first,minute:720,revision:1}
+  assert.equal((await post(second,'move')).status,200)
+  assert.equal((await post({...second,revision:0},'move')).status,409)
+  assert.equal((await post({...second,revision:5},'move')).status,409)
+  env.DB.db.exec('UPDATE bookings SET attempts=1,next_attempt=123')
+  assert.equal((await post({token,revision:2},'cancel')).status,200)
+  assert.equal((await post({token,revision:2},'cancel')).status,200)
+  const events=await (await post({token},'history')).json()
+  assert.deepEqual(events.map(e=>e.kind),['cancelled','moved','moved','created'])
+  assert.deepEqual(events.map(e=>e.minute),[720,720,660,600])
+  for(const e of events)assert.deepEqual(Object.keys(e).sort(),['date','duration','kind','minute','occurredAt','revision'])
+  assert.deepEqual(await (await post({token:crypto.randomUUID()},'history')).json(),[])
+  assert.equal((await post({token:'invalid'},'history')).status,400)
+  assert.equal((await post({token},'history',{origin:'https://example.org'})).status,403)
+  assert.equal((await hit('/api/history')).status,404)
+})
+test('Database guards reject direct invalid writes and partial overlaps without extra events',async t=>{
+  const {post,env}=setup(t)
+  const db=env.DB.db
+  assert.equal((await post(sample({stations:2,minute:660}))).status,201)
+  assert.equal((await post(sample({minute:720}))).status,201)
+  for(const clause of ['minute=690','minute=721','minute=570','minute=1350',"date='2027-02-29'","zone='driving'"]){
+    assert.throws(()=>db.exec('UPDATE bookings SET '+clause+' WHERE minute=720'),/CHECK/)
+  }
+  const insert=db.prepare(`INSERT INTO bookings(ref,player,zone,date,minute,duration,created_at,request_id,cancel_key,next_attempt)
+    VALUES('SAMPLE','test','pc',?,600,120,0,'request','unused',0)`)
+  assert.throws(()=>insert.run(A.asDay(1)),/CHECK booking capacity/)
+  assert.equal(db.prepare('SELECT count(*) AS n FROM booking_events').get().n,2)
+  assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok')
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[])
 })

@@ -2,8 +2,8 @@ import {readFileSync, mkdirSync, writeFileSync, readdirSync, copyFileSync} from 
 import {extname} from 'node:path'
 const mime={'.woff2':'font/woff2','.txt':'text/plain; charset=utf-8','.svg':'image/svg+xml','.jpeg':'image/jpeg','.webp':'image/webp','.mp4':'video/mp4','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8'}
 const read=file=>readFileSync(file,'utf8')
-const files=['style.css','upgrade.css','experience.css','experience.js','booking.css','arena.js','motion.js','site.js','bookings.js',
-  'assets/controller.webp','assets/pc.webp','assets/ps.webp','assets/driving.webp',
+const files=['style.css','upgrade.css','experience.css','apex.css','experience.js','booking.css','arena.js','motion.js','site.js','bookings.js',
+  'assets/controller.webp','assets/pilot.webp','assets/competitor.webp','assets/apex.webp','assets/pc.webp','assets/ps.webp','assets/driving.webp',
   'assets/mt93.jpeg','assets/mt93-type.svg','assets/tour.mp4',
   ...['pc-room','ps-room','console-room'].map(n=>'assets/'+n+'.jpeg'),
   ...['anton','space'].flatMap(n=>['assets/'+n+'.woff2','assets/'+n+'-OFL.txt']),

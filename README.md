@@ -26,6 +26,18 @@ Set RESEND_API_KEY as a secret in the site's environment settings. Set MT93_FROM
 
 A new request, time change or cancellation schedules delivery after saving. Every homepage visit also retries up to three due notices. The book_sent and cancel_sent fields record email provider acceptance. These fields remain blank if setup is incomplete. If delivery fails, the next attempt waits 30 seconds to one hour and runs on subsequent traffic. When a request is cancelled before its first notification is delivered, only the cancellation remains queued. Older unsent notices can be delivered after sender setup. Provider acceptance does not guarantee inbox placement.
 
+## Session planner and booking history
+
+The platform switcher uses three original wide images and a separate particle canvas. Only the first scene is preloaded. The canvas stops when the scene leaves the viewport, a dialog opens, motion is paused or the tab is hidden.
+
+Choose a game, select **Plan a session** and pick a compatible setup. The date strip shows one week at a time. The date menu covers all 14 days in India. Changing the game to one that needs a different system clears any incompatible time. Driving-only titles use phone confirmation.
+
+The Worker uses `GET /api/calendar?id=pc&stations=1&duration=60&date=YYYY-MM-DD&days=7` for a single indexed query that returns up to seven days of available start times. The full range must fit inside the booking window. The static site continues to use the existing single-day schedule so the booking service can be deployed independently.
+
+Apply `drizzle/0003_history.sql` after the stations migration before deploying this Worker. The migration snapshots existing bookings without inventing earlier time changes. SQLite triggers enforce opening hours, half-hour starts and simultaneous station limits on active bookings. A cancellation releases the reserved stations. Booking events follow the booking's lifetime and contain the reference, times and revision without duplicating contact details or access tokens.
+
+The booking site can request the latest 32 events through same-origin `POST /api/history` with the private ticket token in the request body. Retrying a save, sending a notification or checking availability adds no history entries. The public catalogue never reads private history.
+
 ## Development
 
 Use Node 24. The application and backend tests need no external packages. Run `npm test` to build and validate the Worker before testing. Run `npm run dev` for an isolated development server with a temporary in-memory database. Tests use synthetic requests and a simulated email provider.
