@@ -403,7 +403,7 @@ const themes={
   pc:[['Lock in.','தயாராகுங்கள்.'],['Play on.','ஆடுங்கள்!'],
     ['Take on Valorant or explore Night City in Cyberpunk 2077 on a gaming PC.','PC-யில் வாலரன்ட் அல்லது சைபர்பங்க் 2077 விளையாடுங்கள்.']],
   driving:[['Take the','ஸ்டீரிங்கைப்'],['wheel.','பிடியுங்கள்!'],
-    ['Take on Gran Turismo 7 or DiRT Rally 2.0. Call to reserve the simulator.','கிரான் டூரிஸ்மோ 7 அல்லது டர்ட் ராலி 2.0 விளையாட சிமுலேட்டரை அழைத்து முன்பதிவு செய்யுங்கள்.']]
+    ['Take on Gran Turismo 7 or DiRT Rally 2.0. Call to reserve the simulator.','கிரான் டூரிஸ்மோ 7 அல்லது டர்ட் ராலி 2.0 விளையாட எங்களை அழைத்து முன்பதிவு செய்யுங்கள்.']]
 }
 function setScene(id,animate=true){
   scene=id
