@@ -1,0 +1,27 @@
+name: Render the three original MT93 models
+on:
+  push:
+    branches: [mt93-3d-tour]
+    paths: [public/gear.js, scripts/render-gear.cjs, .github/workflows/render.yml]
+permissions:
+  contents: read
+jobs:
+  posters:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: npm install --no-save --package-lock=false sharp@0.34.5
+      - run: node scripts/render-gear.cjs
+      - name: Verify and export generated WebP posters
+        run: |
+          for scene in ps pc driving; do
+            file="public/assets/gear-$scene.webp"
+            git hash-object "$file"
+            base64 -w 4096 "$file" | sed "s/^/POSTER-$scene-/"
+          done
