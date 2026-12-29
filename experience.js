@@ -285,13 +285,19 @@
     else link()
   }
   document.addEventListener('click',event=>{
-    const button=event.target.closest('[data-plan-game]')
+    const button=event.target.closest('[data-plan-game],[data-setup]')
     if(!button)return
-    const {planGame,planZone}=button.dataset
+    const {planGame,planZone,setup}=button.dataset
     const previous=device.value
-    game.value=planGame
-    setups(previous.startsWith(planZone+'-')?previous:planZone+'-1')
-    dialog.close()
+    if(setup){
+      const chosen=titles.find(g=>g[0]===game.value)
+      if(!chosen?.[2].includes(setup.split('-')[0]))game.value=''
+      setups(setup)
+    }else{
+      game.value=planGame
+      setups(previous.startsWith(planZone+'-')?previous:planZone+'-1')
+    }
+    if(dialog.open)dialog.close()
     schedule.hidden=false
     schedule.focus({preventScroll:true})
     schedule.scrollIntoView({block:'start',behavior:still?'instant':'smooth'})
