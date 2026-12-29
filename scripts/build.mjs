@@ -8,7 +8,7 @@ const files=['style.css','upgrade.css','experience.css','apex.css','experience.j
   'assets/controller.webp','assets/pilot.webp','assets/competitor.webp','assets/apex.webp','assets/pc.webp','assets/ps.webp','assets/driving.webp',
   'assets/mt93.jpeg','assets/mt93-type.svg','assets/tour.mp4',
   ...['pc-room','ps-room','console-room'].map(n=>'assets/'+n+'.jpeg'),
-  ...['anton','space'].flatMap(n=>['assets/'+n+'.woff2','assets/'+n+'-OFL.txt']),
+  ...['anton','space','tamil'].flatMap(n=>['assets/'+n+'.woff2','assets/'+n+'-OFL.txt']),
   ...readdirSync('public/assets/posters').filter(n=>n.endsWith('.webp')).map(n=>'assets/posters/'+n)]
 const assets={}
 for(const name of files){

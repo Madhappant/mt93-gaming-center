@@ -23,7 +23,7 @@
     ]
   }
   let index=0,visible=false,studio,frame=0,last=0,position=0,target=0,entry=0,exit=0
-  let pinned=false,drag=null,yaw=0,pitch=0,time=0
+  let pinned=false,drag=null,yaw=0,pitch=0,time=0,previousEffect
   const canObserve='IntersectionObserver' in window
   const active=()=>visible&&!document.hidden&&!document.querySelector('dialog[open]')
   const request=()=>{if(!frame&&!still&&active()&&studio!==null)frame=requestAnimationFrame(draw)}
@@ -55,6 +55,8 @@
     if(!pinned||studio===null)effects(next)
   }
   function effects(value){
+    if(value===previousEffect)return
+    previousEffect=value
     pin.style.setProperty('--spin',(value*147)+'deg')
     pin.style.setProperty('--shift',(value*3.5)+'%')
     pin.style.setProperty('--position',clamp((1+value)/3,.12,1))
@@ -87,7 +89,7 @@
   function draw(now){
     frame=0
     if(still||!active()||studio===null){last=0;return}
-    const dt=last?Math.min(70,now-last):16
+    const dt=last?Math.min(180,now-last):16
     last=now
     time+=dt*.001
     position+=(target-position)*(1-Math.exp(-dt/85))
@@ -169,6 +171,17 @@
       chapters[next].focus({preventScroll:true})
       go(next)
     })
+  })
+  // The hero may already be set to the PC or driving chapter.
+  $('.tour-enter').addEventListener('click',event=>{
+    if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return
+    const next=ids.indexOf(scene)
+    if(!pinned){go(next);return}
+    if(next===0)return
+    event.preventDefault()
+    if(location.hash!=='#zones')history.pushState(null,'','#zones')
+    story.focus({preventScroll:true})
+    go(next)
   })
   $('#next-rig').addEventListener('click',()=>go(index+1))
   box.addEventListener('pointerdown',event=>{

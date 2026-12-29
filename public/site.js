@@ -399,6 +399,14 @@ $('#zone-grid').addEventListener('pointermove',event=>{
   const b=card.getBoundingClientRect()
   card.style.setProperty('--spot-x',event.clientX-b.left+'px')
   card.style.setProperty('--spot-y',event.clientY-b.top+'px')
+  card.style.setProperty('--yaw',((event.clientX-b.left)/b.width-.5)*8+'deg')
+  card.style.setProperty('--pitch',(.5-(event.clientY-b.top)/b.height)*8+'deg')
+})
+$('#zone-grid').addEventListener('pointerout',event=>{
+  const card=event.target.closest('.zone')
+  if(!card||card.contains(event.relatedTarget))return
+  card.style.removeProperty('--pitch')
+  card.style.removeProperty('--yaw')
 })
 const themes={
   ps:[['Level up','உங்கள் ஆட்டம்'],['your game.','அடுத்த கட்டத்தில்!'],
