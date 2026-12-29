@@ -105,15 +105,72 @@
     const initial=all.includes(date.value)?date.value:all.find(d=>A.times('pc',d,+length.value,now).length)
     fill(date,all.map((d,i)=>[d,i===0?t('Today','இன்று'):i===1?t('Tomorrow','நாளை'):dayText(d)]),initial)
   }
+  const game=$('#session-game'),thumb=$('#game-thumbnail'),week=$('#week')
+  const titles=A.games.filter(g=>g[2].some(id=>A.zone(id).capacity))
+    .sort((a,b)=>a[1].localeCompare(b[1],'en'))
+  function setups(preferred=device.value){
+    const ids=titles.find(g=>g[0]===game.value)?.[2]
+    const options=[['pc-1',t('1 PC','1 கணினி')],['pc-2',t('2 PCs together','2 கணினிகள்')],['ps-1','PlayStation 5']]
+    fill(device,options.filter(([value])=>!ids||ids.includes(value.split('-')[0])),preferred)
+    thumb.hidden=!game.value
+    if(game.value)thumb.src='assets/posters/'+game.value+'.webp'
+  }
+  function renderWeek(){
+    const base=date.selectedIndex>=7?7:0
+    const dates=[...date.options].slice(base,base+7)
+    if(week.firstChild?.value!==dates[0].value||week.lang!==document.documentElement.lang){
+      week.lang=document.documentElement.lang
+      week.setAttribute('aria-label',t('Dates','தேதிகள்'))
+      week.replaceChildren(...dates.map(option=>{
+        const d=option.value,b=document.createElement('button')
+        b.value=d
+        b.title=dayText(d)
+        const weekday=document.createElement('span'),day=document.createElement('strong')
+        weekday.textContent=new Date(A.start(d,0)).toLocaleDateString(t('en-IN','ta-IN'),{weekday:'short',timeZone:'Asia/Kolkata'})
+        day.textContent=d.slice(-2)
+        b.append(weekday,day,document.createElement('small'))
+        b.onclick=()=>{
+          if(date.value===d)return
+          date.value=d
+          check(true)
+        }
+        return b
+      }))
+    }
+    for(const button of week.children){
+      button.setAttribute('aria-pressed',button.value===date.value)
+      button.lastChild.textContent=''
+    }
+    const current=week.querySelector('[aria-pressed=true]')
+    if(current)week.scrollLeft=current.offsetLeft-week.firstChild.offsetLeft-(week.clientWidth-current.offsetWidth)/2
+  }
+  function weekTimes(data){
+    if(!Array.isArray(data.days)||data.days.length!==week.childElementCount)return
+    if(data.days.some((d,i)=>d.date!==week.children[i].value||!Array.isArray(d.times)))return
+    data.days.forEach(({times},i)=>{
+      week.children[i].lastChild.textContent=t(times.length+' starts',times.length+' நேரங்கள்')
+    })
+    return data.days.find(d=>d.date===date.value)?.times
+  }
   function filter(){
     const [id,n]=device.value.split('-')
     return {id,stations:+n,date:date.value,duration:+length.value}
   }
+  const alternate=document.createElement('a')
+  alternate.className='btn ghost'
+  alternate.hidden=true
+  starts.after(alternate)
   function link(){
-    if(selected===null)return
+    if(selected===null&&alternate.hidden)return
     const {id,...fields}=filter()
-    const url=new URL(bookingURL(id))
-    for(const [key,value] of Object.entries({...fields,minute:selected}))url.searchParams.set(key,value)
+    const url=new URL(bookingURL(id,game.value))
+    for(const [key,value] of Object.entries(fields))url.searchParams.set(key,value)
+    if(selected===null){
+      alternate.href=url.href
+      alternate.textContent=t('Check times on the booking site','பதிவு தளத்தில் நேரங்களைப் பார்க்கவும்')
+      return
+    }
+    url.searchParams.set('minute',selected)
     $('#continue-time').href=url.href
   }
   function pick(minute){
@@ -126,7 +183,9 @@
   }
   async function check(reset=false,retried=false){
     if(dayBase!==A.asDay(0,serverTime())){days();reset=true}
+    if(reset||!week.firstChild)renderWeek()
     if(reset){
+      alternate.hidden=true
       pick(null)
       starts.replaceChildren()
       status.textContent=t('Checking times…','நேரங்களைச் சரிபார்க்கிறோம்…')
@@ -142,18 +201,21 @@
     const fields=filter()
     starts.setAttribute('aria-busy','true')
     try{
-      const response=await fetch(bookingPage+'/api/schedule?'+new URLSearchParams(fields),{
+      const path=shared?'/api/calendar?':'/api/schedule?'
+      const search=shared?{...fields,date:week.firstChild.value,days:week.childElementCount}:fields
+      const response=await fetch(bookingPage+path+new URLSearchParams(search),{
         credentials:'omit',cache:'no-store',signal:controller.signal
       })
       const data=await response.json()
       if(task!==controller)return
       if(Number.isFinite(data.now))offset=data.now-Date.now()
       if(!retried&&dayBase!==A.asDay(0,serverTime()))return check(true,true)
-      if(!response.ok||!Array.isArray(data.times)||data.date!==fields.date)throw Error()
+      if(!response.ok)throw Error()
+      const times=shared?weekTimes(data):data.date===fields.date?data.times:null
+      if(!Array.isArray(times))throw Error()
       // The public catalogue can be released independently of the booking service.
-      // Reveal the finder only after that service has returned a usable schedule.
+      alternate.hidden=true
       schedule.hidden=false
-      const {times}=data
       const lost=selected!==null&&!times.includes(selected)
       status.textContent=!times.length?t('No times left. Try a different date or duration.','நேரங்கள் இல்லை. தேதி அல்லது கால அளவை மாற்றவும்.'):
         lost?t('That time just filled up. Choose another start time.','அந்த நேரம் நிரம்பிவிட்டது. வேறு நேரத்தைத் தேர்வு செய்யவும்.'):
@@ -177,8 +239,11 @@
       pick(lost?null:selected)
     }catch{
       if(task!==controller)return
+      renderWeek()
       pick(null)
       starts.replaceChildren()
+      alternate.hidden=shared||schedule.hidden
+      link()
       status.textContent=t('Live times are unavailable. Refresh or call MT93.','நேரங்களைக் காண முடியவில்லை. புதுப்பிக்கவும் அல்லது MT93-ஐ அழைக்கவும்.')
     }finally{
       clearTimeout(timeout)
@@ -190,9 +255,11 @@
     $('#next-feature').setAttribute('aria-label',t('Next game','அடுத்த கேம்'))
     reel.setAttribute('aria-label',t('Featured games','சிறப்புத் தேர்வுகள்'))
     display(index)
-    fill(device,[['pc-1',t('1 PC','1 கணினி')],['pc-2',t('2 PCs together','2 கணினிகள்')],['ps-1','PlayStation 5']],device.value)
+    fill(game,[['',t('Any game','எந்த கேமும்')],...titles],game.value)
+    setups()
     fill(length,A.durations.map(n=>[String(n),t(n+' minutes',n+' நிமிடங்கள்')]),length.value||'60')
     days()
+    renderWeek()
     pick(selected)
     check()
   }
@@ -202,6 +269,26 @@
   localize()
   if(!shared&&!$('meta[name="mt93-live"]'))return
   schedule.hidden=!shared
+  game.onchange=()=>{
+    const old=device.value
+    setups()
+    if(old!==device.value)check(true)
+    else link()
+  }
+  document.addEventListener('click',event=>{
+    const button=event.target.closest('[data-plan-game]')
+    if(!button)return
+    const {planGame,planZone}=button.dataset
+    const previous=device.value
+    game.value=planGame
+    setups(previous.startsWith(planZone+'-')?previous:planZone+'-1')
+    dialog.close()
+    schedule.hidden=false
+    schedule.focus({preventScroll:true})
+    schedule.scrollIntoView({block:'start',behavior:still?'instant':'smooth'})
+    active=true
+    check(previous!==device.value||!starts.childElementCount)
+  })
   for(const el of [device,date,length])el.onchange=()=>check(true)
   $('#retry-times').onclick=()=>check()
   if(window.IntersectionObserver){

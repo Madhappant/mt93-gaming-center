@@ -12,19 +12,20 @@
   <meta property="og:type" content="website">
   <meta property="og:description" content="Browse PC, PS5 and driving simulation games at MT93 in Salem. Call to reserve the driving simulator.">
   <meta name="mt93-live" content="enabled">
-  <meta name="theme-color" content="#08080f">
+  <meta name="theme-color" content="#0a0909">
   <meta name="description" content="Explore PC gaming, PlayStation 5 and driving simulation at MT93 Gaming Center in Salem. Browse games and plan a session.">
   <link rel="icon" href="assets/mt93.jpeg">
   <link rel="preload" href="assets/anton.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/space.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="assets/controller.webp" as="image">
-  <link rel="stylesheet" href="style.css?v=audit1">
-  <link rel="stylesheet" href="upgrade.css?v=audit1">
-  <link rel="stylesheet" href="experience.css?v=audit1">
-  <script defer src="arena.js?v=audit1"></script>
-  <script defer src="motion.js?v=audit1"></script>
-  <script defer src="site.js?v=audit1"></script>
-  <script defer src="experience.js?v=audit1"></script>
+  <link rel="preload" href="assets/pilot.webp" as="image">
+  <link rel="stylesheet" href="style.css?v=apex1">
+  <link rel="stylesheet" href="upgrade.css?v=apex1">
+  <link rel="stylesheet" href="experience.css?v=apex1">
+  <link rel="stylesheet" href="apex.css?v=apex1">
+  <script defer src="arena.js?v=apex1"></script>
+  <script defer src="motion.js?v=apex1"></script>
+  <script defer src="site.js?v=apex1"></script>
+  <script defer src="experience.js?v=apex1"></script>
 </head>
 <body id="home">
   <a class="skip" href="#main" data-ta="முதன்மைப் பகுதிக்குச் செல்க">Skip to content</a>
@@ -50,26 +51,16 @@
   </header>
   <main id="main" tabindex="-1">
     <section class="hero" aria-label="MT93 Gaming Center, Salem">
+      <div class="stage" data-scene="ps" aria-hidden="true">
+        <img class="key-art" data-art="ps" src="assets/pilot.webp" width="1881" height="836" fetchpriority="high" alt="">
+        <img class="key-art" data-art="pc" src="assets/competitor.webp" width="1881" height="836" fetchpriority="low" decoding="async" alt="">
+        <img class="key-art" data-art="driving" src="assets/apex.webp" width="1881" height="836" fetchpriority="low" decoding="async" alt="">
+        <canvas id="orbit"></canvas>
+      </div>
       <div class="wrap lead">
         <div class="tagline">
           <a class="place" href="#visit"><i data-icon="pin"></i><span data-ta="சேலம், தமிழ்நாடு">Salem, Tamil Nadu</span></a>
           <h1><span data-ta="உங்கள் ஆட்டம்">Level up</span> <span data-ta="அடுத்த கட்டத்தில்!">your game.</span></h1>
-        </div>
-        <div class="stage" data-scene="ps" aria-hidden="true">
-          <div class="scene-photo pc-art"><img src="assets/pc.webp" width="900" height="600" decoding="async" alt=""></div>
-          <div class="scene-photo drive-art"><img src="assets/driving.webp" width="1200" height="530" decoding="async" alt=""></div>
-          <canvas id="orbit"></canvas>
-          <div class="prism">
-            <div class="float">
-              <img fetchpriority="high" class="pad" src="assets/controller.webp" width="1859" height="846" alt="">
-              <i class="spark one"></i><i class="spark two"></i><i class="spark three"></i>
-            </div>
-          </div>
-        </div>
-        <div class="switcher" role="group" aria-label="Explore gaming zones">
-          <button data-scene-choice="ps" aria-pressed="true"><i data-icon="pad"></i>PS5</button>
-          <button data-scene-choice="pc" aria-pressed="false"><i data-icon="monitor"></i>PC</button>
-          <button data-scene-choice="driving" aria-pressed="false"><i data-icon="wheel"></i><span data-ta="டிரைவிங்">Driving</span></button>
         </div>
         <div class="intro">
           <p data-ta="சேலம் MT93 கேமிங் சென்டரில் PC, பிளேஸ்டேஷன் 5 மற்றும் டிரைவிங் சிமுலேஷன்.">PC gaming, PlayStation 5 and driving simulation at MT93 Gaming Center.</p>
@@ -82,11 +73,16 @@
         </div>
       </div>
       <div class="wrap rail">
+        <div class="switcher" role="group" aria-label="Explore gaming zones">
+          <button data-scene-choice="ps" aria-pressed="true"><i data-icon="pad"></i>PS5</button>
+          <button data-scene-choice="pc" aria-pressed="false"><i data-icon="monitor"></i>PC</button>
+          <button data-scene-choice="driving" aria-pressed="false"><i data-icon="wheel"></i><span data-ta="டிரைவிங்">Driving</span></button>
+        </div>
         <div class="local"><time id="time"></time></div>
-        <a href="#zones" class="explore"><i data-icon="down"></i><span data-ta="கீழே செல்லவும்">Scroll to explore</span></a>
         <div class="utility">
           <div class="lights" role="group" aria-label="Lighting">
-            <button data-hue="violet" aria-pressed="true" aria-label="Violet"></button>
+            <button data-hue="ember" aria-pressed="true" aria-label="Ember"></button>
+            <button data-hue="violet" aria-pressed="false" aria-label="Violet"></button>
             <button data-hue="ice" aria-pressed="false" aria-label="Ice blue"></button>
             <button data-hue="pink" aria-pressed="false" aria-label="Pink"></button>
           </div>
@@ -141,16 +137,21 @@
         <a class="text-link call" data-call hidden><i data-icon="phone"></i><span data-ta="அழைக்கவும்">Call us</span></a>
       </div>
       <div><div id="slot-list"></div><a class="text-link ticket-link" data-my href="#slots"><i data-icon="ticket"></i><span data-ta="என் பதிவுகள்">My bookings</span></a></div>
-      <div id="schedule" hidden>
+      <div id="schedule" hidden tabindex="-1">
         <div class="schedule-head">
-          <h3 data-ta="நேரம் தேர்வு">Find a start time</h3>
+          <h3 data-ta="விளையாட்டைத் திட்டமிடுங்கள்">Plan your session</h3>
           <button id="retry-times" class="text-link" data-ta="புதுப்பி">Refresh</button>
         </div>
         <div class="schedule-filters">
+          <div class="game-choice">
+            <img id="game-thumbnail" width="46" height="62" alt="" hidden>
+            <label><span data-ta="கேம் (விருப்பம்)">Game (optional)</span><select id="session-game"></select></label>
+          </div>
           <label><span data-ta="சாதனம்">Setup</span><select id="equipment"></select></label>
           <label><span data-ta="தேதி">Date</span><select id="day"></select></label>
           <label><span data-ta="கால அளவு">Duration</span><select id="length"></select></label>
         </div>
+        <div id="week" role="group" aria-label="Dates"></div>
         <p id="availability" role="status"></p>
         <div id="starts"></div>
         <div id="selection" hidden>

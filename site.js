@@ -61,9 +61,9 @@ const root=document.documentElement
 let still=reduced.matches||params.get('paused')==='1'||read('paused',false)===true
 const dock=$('.dock'), stage=$('.stage')
 const orbit=window.createOrbit?.(stage)
-const hues=['violet','ice','pink']
-let hue=params.get('lights')||read('lights','violet')
-if(!hues.includes(hue))hue='violet'
+const hues=['ember','violet','ice','pink']
+let hue=params.get('lights')||read('lights','ember')
+if(!hues.includes(hue))hue='ember'
 
 const reveal=window.IntersectionObserver&&window.Element?.prototype.animate
   ? new IntersectionObserver(entries=>{
@@ -259,14 +259,13 @@ function syncMotion(){
     document.getAnimations?.().forEach(animation=>{
       if(animation.effect?.getTiming().iterations!==Infinity)animation.finish()
     })
-    stage.style.removeProperty('--scroll')
   }
   refreshLinks()
   orbit?.update(!still,hue)
 }
 function setLighting(){
   root.dataset.hue=hue
-  const names=[t('Violet','ஊதா'),t('Ice blue','நீலம்'),t('Pink','இளஞ்சிவப்பு')]
+  const names=[t('Ember','நெருப்பு'),t('Violet','ஊதா'),t('Ice blue','நீலம்'),t('Pink','இளஞ்சிவப்பு')]
   $$('.lights button').forEach((el,i)=>{
     el.title=names[i]
     el.setAttribute('aria-label',names[i])
@@ -317,7 +316,6 @@ function drawScroll(){
     if(active)link.setAttribute('aria-current','location')
     else link.removeAttribute('aria-current')
   }
-  if(!still&&y<innerHeight*1.5)stage.style.setProperty('--scroll',Math.max(0,y*.12)+'px')
 }
 function queueScroll(){if(!frame)frame=requestAnimationFrame(drawScroll)}
 window.addEventListener('scroll',queueScroll,{passive:true})
@@ -362,13 +360,15 @@ function gameInfo(id,fromSpotlight=false){
   const driving=zones.some(k=>A.zone(k).phoneOnly)
   const online=zones.filter(k=>!A.zone(k).phoneOnly).map(platformName).join(' / ')
   const call=`<a class="btn ${driving?'main':'ghost'}" href="${A.callLink(A.phone)}">${icon('phone')}<span>${callNumber()}</span></a>`
-  const book=online?`<a class="btn ${driving?'ghost':'main'}" href="${bookingURL(zones.find(k=>!A.zone(k).phoneOnly),id)}">${online} · ${t('View times','நேரங்கள்')}</a>`:''
+  const onlineZone=zones.find(k=>!A.zone(k).phoneOnly)
+  const planner=online&&(shared||$('meta[name="mt93-live"]'))?`<button class="btn ${driving?'ghost':'main'}" data-plan-game="${id}" data-plan-zone="${onlineZone}">${icon('calendar')}${t('Plan a session','நேரம் தேர்வு')}</button>`:''
+  const book=online?`<a class="btn ${planner?'ghost':'main'}" href="${bookingURL(onlineZone,id)}">${online} · ${t('Book directly','நேரடி முன்பதிவு')}</a>`:''
   openDialog(title,`
     <p class="genre">${tr(genre)}</p>
     <p class="sub">${driving
       ?t('Call to confirm this game and book the driving simulator.','இந்த கேம் உள்ளதா என்று அழைத்துக் கேட்டு டிரைவிங் சிமுலேஷனுக்கு முன்பதிவு செய்யுங்கள்.')
       :t('Call to confirm this game before choosing a time.','நேரத்தைத் தேர்வு செய்யும் முன் இந்த கேம் உள்ளதா என்று அழைத்துக் கேளுங்கள்.')}</p>
-    <div class="stack">${driving?call+book:book+call}</div>`,cover(id))
+    <div class="stack">${driving?call+planner+book:planner+book+call}</div>`,cover(id))
 }
 const rooms=[
   ['ps-room','PlayStation lounge','பிளேஸ்டேஷன் அறை'],

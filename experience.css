@@ -1,22 +1,6 @@
-/* Platform lighting and kinetic type */
-.hero{--flare:58,175,255;background:radial-gradient(ellipse 41% 78% at 81% 44%,rgba(var(--flare),.18),transparent 84%),radial-gradient(ellipse 60% 100% at 66% 52%,rgba(var(--rgb),.3),transparent 84%),#070710}
-.hero[data-scene=pc]{--flare:36,248,215}
-.hero[data-scene=driving]{--flare:255,99,45}
-.hero:after{content:"";position:absolute;inset:-10%;z-index:-1;pointer-events:none;background:repeating-linear-gradient(116deg,transparent 0 9%,rgba(var(--flare),.075) 13%,transparent 13.2% 17%);mask-image:radial-gradient(ellipse 40% 62% at 70% 48%,#000,transparent)}
-.live .hero:after{animation:beam 12s ease-in-out alternate infinite}
-@keyframes beam{to{transform:translateX(-7%) skewX(-10deg)}}
+/* Gestures remain vertical-scroll friendly. */
 .stage,#covers,#covers button{touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none}
 .stage img{-webkit-user-drag:none}
-.hero h1 span:last-child{padding:0 .03em .04em 0;background-image:linear-gradient(110deg,var(--light),var(--accent) 20%,var(--mid) 43%,var(--accent) 54%,#fff 59%,var(--accent) 65%,var(--light));background-size:250% 100%}
-.live .hero h1 span:last-child{animation-name:type-glow;animation-timing-function:ease-in-out;animation-duration:10s;animation-iteration-count:infinite}
-.live.entering .hero h1 span:last-child{animation:headline .92s .08s var(--ease) backwards,type-glow 10s ease-in-out infinite}
-@keyframes type-glow{0%,27%{background-position:0 50%}63%,100%{background-position:100% 50%}}
-.live .hero:has(.out):after,.live .hero:has(.out) h1 span:last-child,.live:has(dialog[open]) .hero:after,.live:has(dialog[open]) .hero h1 span:last-child{animation-play-state:paused}
-.hero .switcher{border-color:rgba(var(--rgb),.5);box-shadow:0 9px 30px #03030c5e}
-.hero .switcher [aria-pressed=true]{background:linear-gradient(110deg,var(--light),var(--accent))}
-@media(max-width:760px){
-  .hero{background:radial-gradient(ellipse 73% 41% at 64% 44%,rgba(var(--flare),.15),transparent),radial-gradient(ellipse 93% 45% at 47% 46%,rgba(var(--rgb),.32),transparent),#070710}
-}
 /* The centre cover stays full size while the other sleeves recede. */
 #spotlight{--bloom:216,45,73;position:relative;overflow:hidden;isolation:isolate;border-top:1px solid var(--line);background:linear-gradient(110deg,#0b0a14,#141321 64%,#0b0a14)}
 #spotlight[data-title=forza],#spotlight[data-title=ghost]{--bloom:30,173,224}
