@@ -32,7 +32,7 @@ test('English and Tamil contact links, no unconfirmed address or amounts, no pri
   assert.match(page,/தமிழ்/)
   assert.equal(A.callLink(A.phone),'tel:+918072360246')
   assert.equal(A.email,'dhanushmass371@gmail.com')
-  for(const path of ['/', '/arena.js','/site.js','/style.css','/bookings.js','/experience.js','/experience.css','/apex.css','/motion.js']){
+  for(const path of ['/', '/arena.js','/site.js','/style.css','/bookings.js','/experience.js','/experience.css','/apex.css','/motion.js','/story.js','/gear.js','/studio.js','/story.css']){
     const res=await hit(path)
     assert.equal(res.status,200)
     assert.doesNotMatch(await res.text(),/₹|\bINR\b|pricing|\bprices?\b|hourly|\brates?\b|விலை|கட்டண|Five Roads|Open every day/i)
@@ -44,8 +44,11 @@ test('English and Tamil contact links, no unconfirmed address or amounts, no pri
 })
 test('Every room, game cover and controller is served and the video can seek',async t=>{
   const {hit}=setup(t)
-  const images=['mt93.jpeg','controller.webp','mt93-type.svg','pc-room.jpeg','ps-room.jpeg','console-room.jpeg',...A.games.map(g=>'posters/'+g[0]+'.webp'),...A.zones.map(z=>z.id+'.webp')]
+  const images=['mt93.jpeg','controller.webp','mt93-type.svg','pc-room.jpeg','ps-room.jpeg','console-room.jpeg',...A.games.map(g=>'posters/'+g[0]+'.webp'),...A.zones.flatMap(z=>[z.id+'.webp','gear-'+z.id+'.webp'])]
   for(const file of images)assert.deepEqual(Buffer.from(await (await hit('/assets/'+file)).arrayBuffer()),readFileSync('public/assets/'+file))
+  for(const asset of ['tamil.woff2','tamil-OFL.txt']){
+    assert.deepEqual(Buffer.from(await (await hit('/assets/'+asset)).arrayBuffer()),readFileSync('public/assets/'+asset))
+  }
   const video=await hit('/assets/tour.mp4',{headers:{Range:'bytes=0-15'}})
   assert.equal(video.status,206)
   assert.equal((await video.arrayBuffer()).byteLength,16)
@@ -503,4 +506,20 @@ test('Database guards reject direct invalid writes and partial overlaps without 
   assert.equal(db.prepare('SELECT count(*) AS n FROM booking_events').get().n,2)
   assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok')
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[])
+})
+
+test('All three models have finite WebGL vertices and 16-bit indexed triangles',async()=>{
+  await import('../public/gear.js')
+  const gear=globalThis.MT93Gear
+  for(const {id} of A.zones){
+    const {vertices,indices}=gear.create(id)
+    assert.equal(vertices.length%10,0)
+    assert.ok(vertices.length>0&&vertices.length/10<=65535)
+    assert.ok(vertices.every(Number.isFinite))
+    assert.equal(indices.length%3,0)
+    assert.ok(indices instanceof Uint16Array&&indices.length>0)
+    assert.ok(indices.every(i=>i<vertices.length/10))
+    assert.ok(gear.matrix(gear.angles[id]).every(Number.isFinite))
+    assert.ok(gear.sizes[id]>0)
+  }
 })

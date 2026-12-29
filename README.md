@@ -2,6 +2,12 @@
 
 The public website serves English and Tamil. A saved request holds capacity until it is cancelled. Staff confirm the visit by phone. The mobile number is optional and is only included in the owner's booking record and email. Requests are saved in the hosted D1 database even when email is waiting for setup.
 
+## Interactive equipment tour
+
+Open `#zones` to see the PS5 controller, PC keyboard and steering wheel. Scroll in either direction or use the chapter buttons, arrow keys or Skip tour. The gear is illustrative. The controller and keyboard connect to the existing session planner. Driving stays phone-only.
+
+The models in `public/gear.js` share one WebGL canvas. `public/story.js` handles native scrolling and switches to static illustrations on pause, reduced motion or graphics failure. Short viewports keep the chapter controls without pinning. To regenerate the transparent WebP files, run `node scripts/render-gear.cjs` with the optional `sharp` package available. No renderer dependency is needed for a normal build.
+
 ## Website and booking service
 
 GitHub Pages serves the public catalogue on `gh-pages`. The Worker in this branch runs the same bilingual interface and handles requests. The two sites use separate origins. Booking links can include a game, zone, date, start time, duration, PC count, language, motion and lighting preferences. They never include a name, phone number or ticket key. Only the booking site keeps private ticket keys. Favourites are local to each browser and origin. If browser storage is unavailable, tickets stay usable only while the tab remains open. Keep the displayed reference for phone support.
