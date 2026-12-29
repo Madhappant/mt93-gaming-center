@@ -20,6 +20,8 @@ const bookingURL=(zone,game='')=>{
   return bookingPage+'/?'+args.toString()+(zone?'#slots':'#tickets')
 }
 const paths = {
+  cube:'M12 2 21 7v10l-9 5-9-5V7l9-5ZM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5',
+  turn:'M4 8c-3 2-3 6 1 8 5 3 15 1 16-3 1-3-3-6-9-6H7m3-3L7 7l3 3',
   previousTrack:'M5 5v14M19 5 9 12l10 7Z',nextTrack:'M19 5v14M5 5l10 7-10 7Z',
   heart:'M20.5 5.3a5.6 5.6 0 0 0-8 .1L12 6l-.6-.6a5.6 5.6 0 0 0-8 8L12 21l8.6-7.6a5.7 5.7 0 0 0-.1-8.1Z',
   search:'M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-2.3 5.7L22 22',
@@ -262,6 +264,7 @@ function syncMotion(){
   }
   refreshLinks()
   orbit?.update(!still,hue)
+  document.dispatchEvent(new Event('arena:motion'))
 }
 function setLighting(){
   root.dataset.hue=hue
@@ -311,7 +314,7 @@ function drawScroll(){
   dock.classList.toggle('pinned',y>10)
   $('#progress').style.transform='scaleX('+Math.max(0,Math.min(1,y/end))+')'
   for(const link of $$('nav a')){
-    const active=link.hash==='#'+current
+    const active=link.hash==='#'+(current==='zone-picker'?'zones':current)
     link.classList.toggle('active',active)
     if(active)link.setAttribute('aria-current','location')
     else link.removeAttribute('aria-current')
@@ -501,7 +504,7 @@ document.addEventListener('click',e=>{
   if(d.game)gameInfo(d.game)
   if('close' in d)dialog.close()
   if(d.browse){
-    dialog.close()
+    if(dialog.open)dialog.close()
     clearSearch()
     platform=d.browse
     showGames()
